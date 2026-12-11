@@ -167,3 +167,45 @@ def test_watershed_meyer_vs_skimage_agreement():
         fr.append((w1[both] == w2[both]).mean())
     assert np.mean(fr) > 0.95, np.mean(fr)
     print("watershed meyer vs skimage: mean fraction identical", np.mean(fr), "min", np.min(fr))
+
+
+def test_regionalmax_scipy_equals_skimage_random_plateaus():
+    skm = pytest.importorskip("skimage.morphology")
+    rng = np.random.default_rng(0)
+    n = 0
+    for k in range(400):
+        shape = tuple(rng.integers(1, 16, size=2))
+        a = rng.integers(0, rng.integers(2, 6), size=shape).astype(float)
+        for conn in (8, 4):
+            got = imregionalmax(a, conn)
+            if (a == a.flat[0]).all():
+                want = np.ones(shape, bool)
+            else:
+                want = skm.local_maxima(a, connectivity=2 if conn == 8 else 1, allow_borders=True)
+            assert np.array_equal(got, want), (a, conn)
+            gmin = imregionalmin(a, conn)
+            wmin = np.ones(shape, bool) if (a == a.flat[0]).all() else skm.local_minima(a, connectivity=2 if conn == 8 else 1, allow_borders=True)
+            assert np.array_equal(gmin, wmin)
+            n += 1
+    assert n == 800
+
+
+def test_regionalmax_stack_and_1d_and_inf():
+    rng = np.random.default_rng(1)
+    st = rng.integers(0, 4, size=(5, 9, 7)).astype(float)
+    got = imregionalmax(st)
+    for i in range(5):
+        assert np.array_equal(got[i], imregionalmax(st[i]))
+    v = np.array([np.inf, 1, 1, -np.inf, -np.inf, 2.0])
+    assert imregionalmax(v).tolist() == [True, False, False, False, False, True]
+
+
+def test_meyer_watershed_and_imgproc_do_not_need_skimage():
+    import subprocess, sys
+    code = (
+        "import sys; sys.modules['skimage']=None; import numpy as np; "
+        "from fieldshuffle import master, synth, fields, gridness; from fieldshuffle.imgproc import watershed_matlab; "
+        "print(watershed_matlab(-np.random.rand(10,10)).max())"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

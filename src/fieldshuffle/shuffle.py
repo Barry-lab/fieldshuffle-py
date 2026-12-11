@@ -238,25 +238,130 @@ def shuf_fields_arrays(shape, fields, static_bin, draws, fix_reflection=False):
     return shuf
 
 
+class ShufflePlan:
+    """Precomputation shared by all shuffles of one segmentation (fast, bit-identical to
+    :func:`shuf_fields_reference` for the same draws).
+
+    * a table of ``(theta0, r)`` for every possible offset (di, dj) computed with exactly the
+      expressions of the reference (so values are bit-identical), instead of recomputing
+      ``arctan2``/``sqrt`` for all bins around every centre;
+    * ``r`` ranks (``np.unique`` inverse) so that ordering by (r, theta) is one stable
+      argsort of ``rank*8 + theta`` (theta in [0, 2pi) < 8; distinct bins at equal r differ
+      in angle by >> 1e-12, so this equals the lexicographic sort);
+    * per-field static-filtered member arrays;
+    * round-robin via per-field pointers + one ``taken`` mask (python-list inner loop).
+    """
+
+    def __init__(self, shape, fields, static_bin, fix_reflection=False):
+        self.shape = (int(shape[0]), int(shape[1]))
+        ny, nx = self.shape
+        self.n_all = ny * nx
+        self.fields = list(fields)
+        self.n_field = len(self.fields)
+        self.static_bin = np.asarray(static_bin, dtype=np.int64).ravel()
+        self.is_static = np.zeros(self.n_all, dtype=bool)
+        self.is_static[self.static_bin] = True
+        self.bin2mv = np.flatnonzero(~self.is_static)
+        self.n_movable = self.bin2mv.size
+        self.fix_reflection = fix_reflection
+        di = np.arange(-(ny - 1), ny, dtype=float)[:, None] * np.ones((1, 2 * nx - 1))
+        dj = np.ones((2 * ny - 1, 1)) * np.arange(-(nx - 1), nx, dtype=float)[None, :]
+        theta0, r = _polar(dj, -di if fix_reflection else di)
+        self.theta0 = theta0
+        _, inv = np.unique(r, return_inverse=True)
+        self.rrank = inv.reshape(r.shape).astype(float) * 8.0
+        lin = np.arange(self.n_all)
+        self.bi, self.bj = lin % ny, lin // ny
+        self.members = []
+        for f in self.fields:
+            keep = ~self.is_static[f.other]
+            self.members.append((f.other[keep], f.theta[keep], f.r[keep]))
+
+    def shuffle(self, draws):
+        nf = self.n_field
+        ny, nx = self.shape
+        n_all = self.n_all
+        shuf = np.full(n_all, -1, dtype=np.int64)
+        if nf == 0:
+            shuf[:] = np.arange(n_all)
+            return shuf
+        if nf > self.n_movable:
+            raise FieldShuffleError("more fields than movable bins (MATLAB: index exceeds array)")
+        fp = np.asarray(draws.field_perm)
+        if sorted(fp.tolist()) != list(range(nf)):
+            raise ValueError("field_perm is not a permutation")
+        proc = [None] * nf
+        pm = [None] * nf
+        for i in range(nf):
+            proc[fp[i]] = self.fields[i]
+            pm[fp[i]] = self.members[i]
+        centres = self.bin2mv[np.asarray(draws.centre_perm)][:nf]
+        shuf[centres] = [f.peak for f in proc]
+        shuf[self.static_bin] = self.static_bin
+        o1 = np.asarray(draws.orient1)
+        o2 = np.asarray(draws.orient2)
+        taken = np.zeros(n_all, dtype=bool)
+        taken[centres] = True
+        taken[self.static_bin] = True
+        seqs, rows = [], []
+        ci, cj = centres % ny, centres // ny
+        for k in range(nf):
+            other, th, r = pm[k]
+            if other.size:
+                theta = np.mod(th + o1[k], TWO_PI)
+                # same (r, theta) lexicographic order as the reference lexsort
+                rk = np.unique(r, return_inverse=True)[1].astype(float) * 8.0
+                seqs.append(other[np.argsort(rk + theta, kind="stable")].tolist())
+            else:
+                seqs.append([])
+            gi = self.bi - ci[k] + (ny - 1)
+            gj = self.bj - cj[k] + (nx - 1)
+            theta = np.mod(self.theta0[gi, gj] + o2[k], TWO_PI)
+            order = np.argsort(self.rrank[gi, gj] + theta, kind="stable")
+            order = order[~taken[order]]
+            rows.append(order.tolist())
+        taken_l = bytearray(taken.tobytes())
+        ptr = [0] * nf
+        nper = [len(s) for s in seqs]
+        shuf_l = shuf.tolist()
+        for col in range(max(nper)):
+            for k in range(nf):
+                if col >= nper[k]:
+                    continue
+                row = rows[k]
+                p = ptr[k]
+                ln = len(row)
+                while p < ln and taken_l[row[p]]:
+                    p += 1
+                if p >= ln:
+                    raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
+                nxt = row[p]
+                taken_l[nxt] = 1
+                ptr[k] = p + 1
+                shuf_l[nxt] = seqs[k][col]
+        return np.array(shuf_l, dtype=np.int64)
+
+
 def shuf_fields(seg, rng=None, draws=None, fix_reflection=False):
     """One field shuffle of a :class:`fieldshuffle.fields.FieldSegmentation`.
 
     Pass either a ``numpy.random.Generator`` (``rng``) or explicit ``draws``.  Returns the
-    flat ``shuf_inds`` (see module docstring).  Phase 1: pointer-based version of the
-    reference (bit-identical output for the same draws; tested)."""
+    flat ``shuf_inds`` (see module docstring).  Bit-identical to the reference for the same
+    draws (pointer based; tested)."""
     if draws is None:
         n_movable = int(np.prod(seg.shape)) - int(seg.static_bin.size)
         draws = draw_shuffle(np.random.default_rng(rng), len(seg.fields), n_movable)
     return shuf_fields_arrays(seg.shape, seg.fields, seg.static_bin, draws, fix_reflection)
 
 
-def shuf_fields_batch(seg, rng, n, fix_reflection=False):
-    """``n`` independent shuffles -> (n, ny*nx) int array (phase 1: simple loop; a batched
-    implementation can replace this without changing the signature)."""
+def shuf_fields_batch(seg, rng, n, fix_reflection=False, plan=None):
+    """``n`` independent shuffles -> (n, ny*nx) int array, using a :class:`ShufflePlan`
+    (bit-identical to the reference for the same draws, several times faster than looping
+    :func:`shuf_fields`)."""
     rng = np.random.default_rng(rng)
-    n_movable = int(np.prod(seg.shape)) - int(seg.static_bin.size)
-    out = np.empty((n, int(np.prod(seg.shape))), dtype=np.int64)
+    plan = plan or ShufflePlan(seg.shape, seg.fields, seg.static_bin, fix_reflection)
+    out = np.empty((n, plan.n_all), dtype=np.int64)
     for i in range(n):
-        d = draw_shuffle(rng, len(seg.fields), n_movable)
-        out[i] = shuf_fields_arrays(seg.shape, seg.fields, seg.static_bin, d, fix_reflection)
+        d = draw_shuffle(rng, plan.n_field, plan.n_movable)
+        out[i] = plan.shuffle(d)
     return out

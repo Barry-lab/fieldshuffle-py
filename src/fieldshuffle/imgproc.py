@@ -9,7 +9,6 @@ import heapq
 
 import numpy as np
 from scipy import ndimage as ndi
-from skimage.morphology import local_maxima
 
 # ---------------------------------------------------------------------------
 # imrotate conventions.  These three module level defaults were chosen empirically
@@ -21,27 +20,64 @@ EDGE_MODE = "fill_blend"  # 'fill_blend' (zero-padded bilinear) or 'hard' (outsi
 LOOSE_SIZE = "edges_ceil"  # see _loose_out_size; evidence in notes/phase1_equivalence.md
 
 
-def imregionalmax(a, conn=8):
-    """MATLAB ``imregionalmax`` for 2-D arrays / column vectors.
+_OFF8 = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+_OFF4 = [(-1, 0), (0, -1), (0, 1), (1, 0)]
+
+
+def _shifted(a, di, dj, fill):
+    """out[..., i, j] = a[..., i+di, j+dj] (``fill`` outside the array); last two axes."""
+    ny, nx = a.shape[-2:]
+    out = np.full_like(a, fill)
+    ys = slice(max(0, -di), ny - max(0, di))
+    yd = slice(max(0, di), ny - max(0, -di))
+    xs = slice(max(0, -dj), nx - max(0, dj))
+    xd = slice(max(0, dj), nx - max(0, -dj))
+    out[..., ys, xs] = a[..., yd, xd]
+    return out
+
+
+def imregionalmax(a, conn=8, backend="scipy"):
+    """MATLAB ``imregionalmax`` for 2-D arrays, column vectors and STACKS (..., ny, nx).
 
     A regional maximum is a plateau (connected set of equal values) whose neighbours
     are all strictly lower.  The array border is NOT treated as a lower neighbour, i.e.
-    plateaus touching the border can be maxima (skimage ``allow_borders=True``).
-    A constant array returns all-True (MATLAB's behaviour for a constant image is
-    documented as returning all ones; degenerate case only).
+    plateaus touching the border can be maxima.  A constant array returns all-True
+    (assumed MATLAB behaviour; degenerate SAC only).  NaN must be removed beforehand.
+
+    ``backend='scipy'`` (default, numpy/scipy only): a pixel is *not* maximal if it has a
+    higher neighbour; this property is propagated through equal-valued neighbours until
+    stable (exact plateau semantics).  ``backend='skimage'`` uses
+    ``skimage.morphology.local_maxima`` (optional dependency; used in tests).
     """
     a = np.asarray(a, dtype=float)
     shape = a.shape
-    a2 = a.reshape(-1, 1) if a.ndim == 1 else a
-    if a2.size and (a2 == a2.flat[0]).all():
-        return np.ones(shape, dtype=bool)  # constant image: vacuously a regional max
-    out = local_maxima(a2, connectivity=2 if conn == 8 else 1, allow_borders=True)
-    return out.reshape(shape).astype(bool)
+    a3 = a.reshape(-1, 1) if a.ndim == 1 else a
+    if backend == "skimage":
+        
+        if a3.ndim == 2:
+            if a3.size and (a3 == a3.flat[0]).all():
+                return np.ones(shape, dtype=bool)
+            return local_maxima(a3, connectivity=2 if conn == 8 else 1, allow_borders=True).reshape(shape).astype(bool)
+        return np.stack([imregionalmax(x, conn, "skimage") for x in a3.reshape((-1,) + a3.shape[-2:])]).reshape(shape)
+    offs = _OFF8 if conn == 8 else _OFF4
+    shifted = [(_shifted(a3, di, dj, -np.inf), di, dj) for di, dj in offs]
+    bad = np.zeros(a3.shape, dtype=bool)
+    for sh, _, _ in shifted:
+        bad |= sh > a3
+    eq = [sh == a3 for sh, _, _ in shifted]
+    while True:
+        grow = bad.copy()
+        for e, (_, di, dj) in zip(eq, shifted):
+            grow |= _shifted(bad, di, dj, False) & e
+        if (grow == bad).all():
+            break
+        bad = grow
+    return (~bad).reshape(shape)
 
 
-def imregionalmin(a, conn=8):
+def imregionalmin(a, conn=8, backend="scipy"):
     """MATLAB ``imregionalmin`` (see :func:`imregionalmax`)."""
-    return imregionalmax(-np.asarray(a, dtype=float), conn)
+    return imregionalmax(-np.asarray(a, dtype=float), conn, backend)
 
 
 def find_colmajor(mask):
@@ -113,10 +149,10 @@ def _loose_out_size(in_shape, theta, loose_size):
     return tuple(out)
 
 
-def _bilinear_fill(a, sy, sx, edge):
-    ny, nx = a.shape
-    pad = np.zeros((ny + 2, nx + 2))
-    pad[1:-1, 1:-1] = a
+def _bilinear_taps(shape, sy, sx, edge):
+    """Bilinear taps into the zero-padded (ny+2, nx+2) array: returns (flat padded indices
+    (4, ...), weights (4, ...)); weights are 0 where the sample is outside."""
+    ny, nx = shape
     y0 = np.floor(sy)
     x0 = np.floor(sx)
     fy = sy - y0
@@ -131,13 +167,19 @@ def _bilinear_fill(a, sy, sx, edge):
     xi = np.clip(x0.astype(np.int64) + 1, 0, nx + 1)
     yi1 = np.clip(yi + 1, 0, ny + 1)
     xi1 = np.clip(xi + 1, 0, nx + 1)
-    v = (
-        pad[yi, xi] * (1 - fy) * (1 - fx)
-        + pad[yi, xi1] * (1 - fy) * fx
-        + pad[yi1, xi] * fy * (1 - fx)
-        + pad[yi1, xi1] * fy * fx
-    )
-    return np.where(ok, v, 0.0)
+    w = np.stack([(1 - fy) * (1 - fx), (1 - fy) * fx, fy * (1 - fx), fy * fx])
+    w = np.where(ok, w, 0.0)
+    idx = np.stack([yi * (nx + 2) + xi, yi * (nx + 2) + xi1, yi1 * (nx + 2) + xi, yi1 * (nx + 2) + xi1])
+    return idx, w
+
+
+def _bilinear_fill(a, sy, sx, edge):
+    ny, nx = a.shape
+    pad = np.zeros((ny + 2, nx + 2))
+    pad[1:-1, 1:-1] = a
+    idx, w = _bilinear_taps(a.shape, sy, sx, edge)
+    pf = pad.ravel()
+    return pf[idx[0]] * w[0] + pf[idx[1]] * w[1] + pf[idx[2]] * w[2] + pf[idx[3]] * w[3]
 
 
 def imrotate_bilinear(a, angle_deg, bbox="crop", edge=None, direction=None, loose_size=None):
@@ -274,3 +316,48 @@ def watershed_matlab(a, conn=8, method="meyer"):
             push_neighbours(i, j)
         # else: ridge pixel (stays 0), not propagated
     return lab
+
+
+# ---------------------------------------------------------------------------
+# cached sparse rotation operators (fast layer)
+# ---------------------------------------------------------------------------
+_OP_CACHE: dict = {}
+
+
+def rotation_operator(shape, angle_deg, edge=None, direction=None):
+    """Sparse matrix ``R`` (n_out x n_in, CSR) such that
+    ``imrotate_bilinear(a, angle, 'crop').ravel() == R @ a.ravel()`` (C order), built from
+    exactly the same taps/weights.  Cached per (shape, angle, edge, direction)."""
+    from scipy.sparse import coo_matrix
+
+    edge = EDGE_MODE if edge is None else edge
+    direction = ROTATION_DIRECTION if direction is None else direction
+    shape = (int(shape[0]), int(shape[1]))
+    key = (shape, float(angle_deg), edge, direction)
+    op = _OP_CACHE.get(key)
+    if op is not None:
+        return op
+    ny, nx = shape
+    n = ny * nx
+    ang = float(angle_deg)
+    if ang % 90 == 0 and True:
+        k = int(round(ang / 90)) * direction
+        src = np.rot90(np.arange(n).reshape(shape), k)
+        if src.shape == shape:
+            op = coo_matrix((np.ones(n), (np.arange(n), src.ravel())), shape=(n, n)).tocsr()
+            _OP_CACHE[key] = op
+            return op
+    theta = np.deg2rad(ang) * direction
+    yo = (np.arange(ny) - (ny - 1) / 2.0)[:, None]
+    xo = (np.arange(nx) - (nx - 1) / 2.0)[None, :]
+    c, s = np.cos(theta), np.sin(theta)
+    sx = xo * c - yo * s + (nx - 1) / 2.0
+    sy = xo * s + yo * c + (ny - 1) / 2.0
+    idx, w = _bilinear_taps(shape, sy, sx, edge)
+    py, px = idx // (nx + 2), idx % (nx + 2)
+    inside = (py >= 1) & (py <= ny) & (px >= 1) & (px <= nx) & (w != 0)
+    rows = np.broadcast_to(np.arange(n).reshape(shape), idx.shape)
+    cols = (py - 1) * nx + (px - 1)
+    op = coo_matrix((w[inside], (rows[inside], cols[inside])), shape=(n, n)).tocsr()
+    _OP_CACHE[key] = op
+    return op
