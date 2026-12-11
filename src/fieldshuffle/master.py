@@ -69,7 +69,7 @@ def _fast_chunk(a):
     n_pos = xy.shape[0]
     bin_xy, bin_spk = _prepare(xy, spk_pos, bin_size, window, a["sample_rate"])
     ny, nx = bin_xy.shape
-    seg = segment_fields(bin_xy, bin_spk, 3.0)
+    seg = segment_fields(bin_xy, bin_spk, 3.0, a["ws_method"])
     plan = ShufflePlan(seg.shape, seg.fields, seg.static_bin, a["fix_reflection"])
     _, bins = bin_position(xy, window, bin_size)
     ok = ~np.isnan(bins).any(axis=1)
@@ -128,6 +128,7 @@ def master_analysis(
     n_jobs=1,
     seeding=None,
     exact_fallback=False,
+    ws_method="meyer",
 ):
     """Port of ``fs_masterAnalysis(pos, spkPos, binSize, nLpForShuf)``.
 
@@ -187,7 +188,7 @@ def master_analysis(
         base = dict(xy=xy, spk_pos=spk_pos, window=window, bin_size=bin_size, sample_rate=sample_rate,
                     children=children, n_shuf=n_shuf, fix_rot_zero_bug=fix_rot_zero_bug,
                     fix_reflection=fix_reflection, xpearson_method=xpm, legacy_peaks=legacy_peaks,
-                    types=types, keep_rm=keep_rm, exact=exact_fallback)
+                    types=types, keep_rm=keep_rm, exact=exact_fallback, ws_method=ws_method)
         n_blocks = -(-n_shuf // FAST_BLOCK)
         parts = []
         for blk in np.array_split(np.arange(n_blocks), n_jobs):
@@ -201,7 +202,7 @@ def master_analysis(
                 all_rm[1].extend(rt)
                 all_rm[2].extend(rf)
     else:
-        seg = segment_fields(bin_xy, bin_spk, 3.0)
+        seg = segment_fields(bin_xy, bin_spk, 3.0, ws_method)
         n_movable = to_f(bin_xy).size - seg.static_bin.size
         rot_rng = _rot_range(n_pos)
         if seeding == "per_shuffle":

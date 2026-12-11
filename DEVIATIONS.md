@@ -75,3 +75,37 @@ the 201 maps of `firstCellFig1.mat` (script `notes/convention_scan.py`; numbers 
 * **MATLAB `mod`/`round`** edge cases at exact half integers / quotient round-off are not special-cased
   (`round` is half away from zero; `mod` is `numpy.mod`).
 * **`prctile` with NaN**: NaNs are ignored (Statistics Toolbox behaviour); all-NaN -> NaN.
+
+## Phase 2 (fast layer) additions
+
+10. **scikit-image optional.**  `imregionalmax/min` default to an exact scipy/numpy implementation
+    (a pixel is not maximal if a neighbour is higher; this is propagated through equal-valued
+    neighbours until stable).  Tested equal to `skimage.morphology.local_maxima/local_minima`
+    (8- and 4-connectivity, borders allowed) on 800 random integer images with many plateaus.
+    The 'meyer' watershed and the whole package import without skimage (tested).
+11. **Fast backend is not bit-identical to the faithful one.**  FFT smoothing/autocorrelation have
+    ~1e-16 relative round-off; the Pearson coefficient of lags whose overlap region has (near)
+    zero variance (sparse rate maps with large zero regions) amplifies it.  Such maps (detected
+    from an a-priori error estimate, 7-50% of maps of sparse cells) are recomputed with direct
+    convolution (cropped kernel / bounding-box arithmetic, equal to the faithful result up to
+    summation order; `exact_fallback=True` uses the literal faithful functions).  Residual
+    differences: the discrete decisions of the gridness pipeline (regional-maximum ties, the
+    `sac<=0` clamp, Brandon's resampling of the whole SAC) react to ~1e-13 differences, so a
+    few percent of maps of sparse cells differ by more than 1e-8 in the std/Brandon gridness
+    (exp gridness is more robust).  Given the SAME autocorrelogram `fast_gridness_batch` equals
+    `fast_gridness` to 2e-14.  The same chaos exists between two direct summation orders, i.e. it
+    is a property of the algorithm, not of the port.
+12. **Smoothed spike maps are cleaned** in the FFT smoothing (negative values clipped, values below
+    1e-13*max set to 0, all-zero input -> exactly 0).  The faithful kernel is exactly zero beyond
+    ~12 bins so the faithful result has genuine tails of 1e-16..1e-13 relative size that the FFT
+    cannot represent; maps where they matter are the ill-conditioned ones handled by item 11.
+13. **Per-shuffle seeding.**  The fast backend (and `seeding='per_shuffle'` of the faithful one)
+    uses one child `SeedSequence` per shuffle; shuffles are processed in blocks of 20 that never
+    straddle workers, so results are bit-identical for any `n_jobs`.
+14. **Fast shuffle ordering** uses one stable argsort of `rank(r)*8 + theta` instead of
+    `lexsort((theta, r))`: identical as long as distinct bins at equal r differ in angle by
+    >> 1e-12 (true for all offsets < 1e4 bins).  Verified bit-identical to the reference on 376
+    random cases.
+15. **Synthetic regression** was run with `legacy_peaks=True` (the stored synthData of Nov 2017
+    predates the 7c256ae peak rule) and gridness types std + exp only (Brandon excluded for run
+    time; its equivalence is tested separately).

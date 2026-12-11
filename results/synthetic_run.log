@@ -15,3 +15,66 @@
 10:46:23 scale 30: 60/200 cells, 286s
 10:47:27 scale 30: 80/200 cells, 350s
 10:48:29 scale 30: 100/200 cells, 412s
+10:49:33 scale 30: 120/200 cells, 476s
+10:50:44 scale 30: 140/200 cells, 547s
+10:51:44 scale 30: 160/200 cells, 607s
+10:52:52 scale 30: 180/200 cells, 675s
+10:53:45 scale 30: 200/200 cells, 728s
+10:53:45 scale 30 done in 728s (total 1022s)
+10:55:02 scale 40: 20/200 cells, 77s
+10:56:20 scale 40: 40/200 cells, 155s
+10:57:37 scale 40: 60/200 cells, 232s
+10:58:53 scale 40: 80/200 cells, 309s
+11:00:11 scale 40: 100/200 cells, 387s
+11:01:29 scale 40: 120/200 cells, 464s
+11:02:45 scale 40: 140/200 cells, 540s
+11:04:01 scale 40: 160/200 cells, 616s
+11:05:16 scale 40: 180/200 cells, 691s
+11:06:33 scale 40: 200/200 cells, 768s
+11:06:33 scale 40 done in 768s (total 1791s)
+11:07:51 scale 50: 20/200 cells, 78s
+11:09:09 scale 50: 40/200 cells, 156s
+11:10:25 scale 50: 60/200 cells, 232s
+11:11:43 scale 50: 80/200 cells, 310s
+11:13:02 scale 50: 100/200 cells, 389s
+11:14:18 scale 50: 120/200 cells, 465s
+11:15:36 scale 50: 140/200 cells, 543s
+11:16:52 scale 50: 160/200 cells, 619s
+11:18:10 scale 50: 180/200 cells, 697s
+11:19:28 scale 50: 200/200 cells, 775s
+11:19:28 scale 50 done in 775s (total 2566s)
+11:20:56 scale 60: 20/200 cells, 87s
+11:22:22 scale 60: 40/200 cells, 173s
+11:23:48 scale 60: 60/200 cells, 259s
+11:25:18 scale 60: 80/200 cells, 349s
+11:27:53 scale 60: 100/200 cells, 505s
+11:29:46 scale 60: 120/200 cells, 618s
+11:30:54 analysis written
+11:31:22 scale 60: 140/200 cells, 713s
+11:32:57 scale 60: 160/200 cells, 808s
+11:34:34 scale 60: 180/200 cells, 906s
+11:37:09 scale 60: 200/200 cells, 1060s
+11:37:09 scale 60 done in 1060s (total 3626s)
+11:39:00 scale 70: 20/200 cells, 111s
+11:40:34 scale 70: 40/200 cells, 205s
+11:42:09 scale 70: 60/200 cells, 300s
+11:43:47 scale 70: 80/200 cells, 398s
+11:46:08 scale 70: 100/200 cells, 539s
+11:47:57 scale 70: 120/200 cells, 649s
+11:49:16 scale 70: 140/200 cells, 727s
+11:50:34 scale 70: 160/200 cells, 806s
+11:51:53 scale 70: 180/200 cells, 884s
+11:53:11 scale 70: 200/200 cells, 962s
+11:53:11 scale 70 done in 962s (total 4588s)
+11:54:28 scale 80: 20/200 cells, 78s
+11:55:48 scale 80: 40/200 cells, 157s
+11:57:07 scale 80: 60/200 cells, 236s
+11:58:25 scale 80: 80/200 cells, 314s
+11:59:43 scale 80: 100/200 cells, 392s
+12:01:02 scale 80: 120/200 cells, 471s
+12:02:19 scale 80: 140/200 cells, 548s
+12:03:36 scale 80: 160/200 cells, 625s
+12:04:54 scale 80: 180/200 cells, 704s
+12:06:14 scale 80: 200/200 cells, 783s
+12:06:14 scale 80 done in 783s (total 5371s)
+12:06:14 analysis written

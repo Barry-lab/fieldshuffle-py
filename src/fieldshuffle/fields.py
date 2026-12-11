@@ -99,15 +99,16 @@ def bin_memb_loc(ws_al, rm):
     return fields
 
 
-def segment_fields(bin_pos, bin_spk, sigma=3.0):
+def segment_fields(bin_pos, bin_spk, sigma=3.0, ws_method="meyer"):
     """Preparation for the field shuffle exactly as in ``fs_masterAnalysis.m``:
     gaussian (sigma=3) ratemap, unvisited bins set to 0, ``watershed(-rm)``,
-    ``fs_fixWatershed``, ``fs_binMembLoc``; ``static_bin`` = ``find(binXY==0)``."""
+    ``fs_fixWatershed``, ``fs_binMembLoc``; ``static_bin`` = ``find(binXY==0)``.
+    ``ws_method``: 'meyer' (default) or 'skimage' (see :func:`watershed_matlab`)."""
     bin_pos = np.asarray(bin_pos, dtype=float)
     rm_gaus, _, _ = make_smooth_ratemap(bin_pos, bin_spk, sigma, "gaus", "norm")
     ws_rm = rm_gaus.copy()
     ws_rm[bin_pos == 0] = 0.0
-    ws_al = watershed_matlab(-ws_rm)
+    ws_al = watershed_matlab(-ws_rm, method=ws_method)
     ws_al = fix_watershed(ws_rm, ws_al)
     flds = bin_memb_loc(ws_al, ws_rm)
     static = np.flatnonzero(to_f(bin_pos) == 0)
