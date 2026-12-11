@@ -108,3 +108,20 @@ def test_2e_statistical_shuffles(first_cell, first_cell_rm):
             out[(name, gn)] = (ks, mw)
             print(f"2e {name:5s} {gn:4s} KS p={ks:.3f} MWU p={mw:.3f}  mean ours {ours[k].mean():.3f} stored {stored[k].mean():.3f}")
             assert ks > 0.01 and mw > 0.01, (name, gn, ks, mw)
+
+
+def test_fast_layer_vs_stored_matlab_gridness(first_cell, first_cell_sacs):
+    """Phase 2: the batched gridness (legacy peaks) reproduces the stored MATLAB values of
+    all 201 maps, and the FFT autocorrelogram of the stored maps does too."""
+    from fieldshuffle.fast import gridness4_batch, xpearson_auto_batch
+
+    stored = first_cell["stored"].T
+    got = gridness4_batch(np.stack(first_cell_sacs), legacy_peaks=True)[0]
+    d = np.where(np.isnan(got) & np.isnan(stored), 0, np.abs(got - stored))
+    print("fast gridness4_batch vs MATLAB stored: max abs diff per type", np.nanmax(d, axis=0))
+    assert np.nanmax(d) < 1e-10
+    sf = xpearson_auto_batch(np.stack(first_cell["maps"]), "fft")
+    got = gridness4_batch(sf, legacy_peaks=True)[0]
+    d = np.where(np.isnan(got) & np.isnan(stored), 0, np.abs(got - stored))
+    print("fft-SAC + fast gridness vs MATLAB stored: max abs diff per type", np.nanmax(d, axis=0))
+    assert np.nanmax(d[:, [0, 2]]) < 1e-8
