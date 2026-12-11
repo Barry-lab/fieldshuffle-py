@@ -117,3 +117,62 @@ time 8.7 9.1 11.6 14.6 16.5 15.0 16.2 14.5 9.7 13.7 4.1 2.9 7.8; field 3.4 3.5 3
 6. Determinism and timing: `bench/bench.py` — naive (faithful) vs fast per-cell timing for 100 shuffles on a 50x50 map and on the 53x53 real cell; report speed-up. (MATLAB timing unavailable; cite paper/code expectations only if found.)
 
 All tests must pass; TEST_REPORT.md lists counts, timings, tolerances achieved and any honest residual mismatches.
+
+---------------------------------------------------------------------------------------------------
+# PHASE 2 (Opus, after review of phase 1) — fast layer, synthetic regression, benchmarks, campaign API
+
+Phase 1 review: accepted. Equivalence 804/804 stored gridness values to <1e-13 (legacy peaks), rm 5e-15.
+Phase 2 goals, all with tests asserting fast == faithful:
+
+A. **Fast/batched layer** (new module `fast.py` or inside the existing modules with `backend='fast'`):
+   1. `make_smooth_ratemap_batch(bin_pos (ny,nx), bin_spk (N,ny,nx) or (ny,nx) stack, kern...)` — FFT convolution
+      with cached kernel FFT; also accept a stack of (bin_pos, bin_spk) pairs (field shuffles permute both).
+      Tolerance vs faithful: max abs rel diff <= 1e-10 on rates.
+   2. `xpearson_auto_batch(maps (N,ny,nx), method='fft')` — rfft2 based; counts rounded to integers.
+      Report max abs diff vs direct on finite entries; downstream gridness diff <= 1e-8 (state achieved value).
+   3. `fast_gridness_batch(sacs, legacy_peaks)` — cached sparse bilinear rotation operators per (shape, angle)
+      (identical weights to `imrotate_bilinear` 'crop' fill_blend); expanding gridness via per-ring sufficient
+      statistics + cumulative sums (n, Σa, Σb, Σab, Σa², Σb² per integer ring, per rotation); std mask direct.
+      Must equal faithful `fast_gridness` to <= 1e-10 abs on >= 300 maps (synthetic hex grids, blobby
+      synthetic cells, noise, real stored maps, maps with NaN/unvisited regions).
+   4. Brandon: keep faithful algorithm but avoid recomputation (e.g. cache 'loose' rotation operators keyed
+      by (shape, angle rounded to 1e-12)? angles vary per map so mostly use a vectorised bilinear sampler
+      that reproduces `imrotate_bilinear` exactly). Equal to faithful <= 1e-10.
+   5. Field shuffle speed: `shuf_fields_batch(seg, rng, n)` faster than phase-1 loop; MUST be bit-identical
+      to `shuf_fields_reference` for the same draws (>= 300 random cases incl. NaN/unvisited, single field,
+      many fields, fields at walls, label-0 field). Ideas: precomputed offset table sorted by r with
+      equal-r rings sorted lazily by mod(theta+orient2) (bit-identical theta/r computations required), or
+      numba if it clearly helps (optional dependency; pure-numpy fallback must exist).
+   6. `master_analysis(..., backend='fast', gridness_types=('std','brandon','exp','brandon_exp'), n_jobs=1)`
+      — the shuffle loop batched (all 2*n_shuf maps smoothed / autocorrelated / scored in batches).
+      `gridness_types` lets callers skip Brandon (NaN in those slots). Deterministic: seeds via
+      `np.random.SeedSequence`; results identical for n_jobs=1/2/3.
+   7. `parallel.py`: `run_cells(fn, items, n_jobs<=3, seed)` ProcessPoolExecutor, each worker sets
+      threads=1..2. Never exceed 3 processes.
+
+B. **Synthetic regression** (`scripts/run_synthetic.py`, results in `results/`, test `tests/test_synthetic_regression.py`
+   marked `slow`, reading the saved results json if present and recomputing a small smoke version otherwise):
+   scales [20,30,40,50,60,70,80] cm, >= 200 cells per scale, 100 shuffles each (time + field), gridness types
+   std and exp (Brandon optional — include if total runtime stays < ~60 min with n_jobs=3).
+   Report per scale: FPR(time), FPR(field) for each gridness type, with Wilson 95% CIs, next to the stored
+   synthData FPRs (1000 cells) for the same scales; mean real gridness and KS p vs stored `grid[:,:,0]`;
+   mean pVal(time), pVal(field) vs stored. Assertions: (i) per-scale FPR consistent with stored
+   (two-proportion z, p > 0.001 each, or note honestly where not); (ii) pattern: max FPR(time, std) over
+   30-50 cm >= 12%; FPR(field, std) <= 10% at every scale; FPR(field) < FPR(time) at 30, 40, 50 cm.
+   Make a figure `results/synthetic_fpr.png` (FPR vs scale, ours vs paper's stored, both shuffles).
+
+C. **Benchmarks** `bench/bench.py` -> `results/bench.json`: per-cell wall time for master_analysis with 100
+   shuffles: faithful vs fast (single process), on (a) the firstCellFig1 cell (53x53), (b) a 50x50 synthetic
+   cell; plus throughput of fast with n_jobs=3 over 12 cells. Break down time per stage
+   (smoothing, sac, gridness, brandon, field shuffle).
+
+D. **Campaign API** `campaign.py`:
+   `FieldShuffler(occ_raw (ny,nx), num (ny,nx), seg_sigma_bins=3.0, order='C'|'F')`:
+   segmentation = `segment_fields(occ_raw, num, sigma=seg_sigma_bins)` (MATLAB semantics; occ=0 -> static);
+   `.indices(rng, n)` -> (n, ny*nx) int array of SOURCE indices in the requested flat order so that
+   `occ_raw.ravel(order)[idx]` / `num.ravel(order)[idx]` give shuffled arrays; `.n_fields`; robust option
+   `on_error='identity'|'raise'` for degenerate segmentations (count and report). Tests: shuffled occ/num are
+   permutations, static bins fixed, C and F orders consistent.
+
+E. README.md (what the field shuffle does, API, MATLAB->Python function map, deviations), keep DEVIATIONS.md
+   current. TEST_REPORT.md comes at the end (Opus will finalise; produce `notes/phase2_numbers.md`).
