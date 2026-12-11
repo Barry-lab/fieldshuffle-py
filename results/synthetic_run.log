@@ -1,0 +1,15 @@
+10:36:42 start {'cells': 200, 'shuf': 100, 'scales': [20, 30, 40, 50, 60, 70, 80], 'types': ('std', 'exp'), 'seed': 20171204, 'legacy_peaks': True, 'git': '6522bc1'}
+10:37:08 scale 20: 20/200 cells, 25s
+10:37:29 scale 20: 40/200 cells, 47s
+10:37:53 scale 20: 60/200 cells, 71s
+10:38:27 scale 20: 80/200 cells, 105s
+10:38:57 scale 20: 100/200 cells, 134s
+10:39:30 scale 20: 120/200 cells, 167s
+10:40:06 scale 20: 140/200 cells, 204s
+10:40:35 scale 20: 160/200 cells, 233s
+10:41:04 scale 20: 180/200 cells, 262s
+10:41:37 scale 20: 200/200 cells, 295s
+10:41:37 scale 20 done in 295s (total 295s)
+10:43:00 scale 30: 20/200 cells, 83s
+10:45:06 scale 30: 40/200 cells, 209s
+10:46:23 scale 30: 60/200 cells, 286s

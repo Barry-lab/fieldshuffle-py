@@ -72,9 +72,10 @@ def make_smooth_ratemap_batch(bin_pos, bin_spk, kern_size, kern_type="gaus"):
         denom = _filter_same_conv_batch(vis.astype(float), shape, kern_type, kern_size)
         smth_pos = _filter_same_conv_batch(bin_pos, shape, kern_type, kern_size) / denom
         smth_spk = _filter_same_conv_batch(bin_spk, shape, kern_type, kern_size) / denom
-        smth_spk = np.maximum(smth_spk, 0.0)
+        smth_spk = np.maximum(np.where(vis, smth_spk, 0.0), 0.0)  # unvisited: denom ~ 0 (garbage), ignored
         mx = smth_spk.max(axis=(-2, -1), keepdims=True)
-        smth_spk = np.where(smth_spk < SPK_CLEAN * mx, 0.0, smth_spk)
+        has = (np.abs(bin_spk).max(axis=(-2, -1), keepdims=True) > 0)  # all-zero input -> exactly 0
+        smth_spk = np.where((smth_spk < SPK_CLEAN * mx) | ~has, 0.0, smth_spk)
         rm = smth_spk / smth_pos
     rm = np.broadcast_to(rm, (n,) + shape).copy() if rm.ndim == 2 else rm
     visb = np.broadcast_to(vis, rm.shape)
@@ -99,6 +100,7 @@ def _pearson_from_terms(s1xs2, sum1, sum2, sum1sq, sum2sq, nbins, return_vmin=Fa
         for i in np.flatnonzero(neg):
             std = np.sqrt(v1[i].astype(complex)) * np.sqrt(v2[i].astype(complex))
             coef[i] = (covar[i].astype(complex) / std).real
+        coef = np.where(nbins < 2, np.nan, coef)
     if return_vmin:
         return coef, np.fmin(v1, v2)
     return coef
@@ -237,7 +239,7 @@ def xpearson_auto_batch(maps, method="fft", chunk=64, robust=True, tau=None, ret
     whose overlap region has (near) zero variance (error of the coefficient ~ eps*sum(map^2)/(n*variance)) (e.g. all-zero rate regions: direct
     arithmetic gives an exact 0/0 = NaN, FFT gives noise).  With ``robust=True`` any map
     that has, inside the gridness radius (``dst <= floor(min(size)/2)``), a lag with >= 2
-    overlapping bins and variance < ``(5e-16/tau) * sum(map^2)/n`` (``tau``=1e-9: bound on the coefficient error) is recomputed with
+    overlapping bins and and variance < ``(5e-16/tau) * sum(map^2)/n`` (``tau``=1e-9: bound on the coefficient error) is recomputed with
     the direct method; the returned flags say which maps were.  If ``rm_direct(i)`` is given
     it must return the rate map ``i`` computed with the faithful direct smoothing; flagged
     maps are then replaced IN PLACE (``exact=True``: literal faithful ``xpearson`` for them too) in ``maps`` by it before the direct autocorrelogram (the

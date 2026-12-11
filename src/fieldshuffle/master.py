@@ -39,6 +39,7 @@ def time_shuffle_spk_pos(spk_pos, n_pos, rot_amnt, n_shuf, fix_rot_zero_bug=Fals
     return rot
 
 
+FAST_BLOCK = 20  # shuffles per batch; chunks always start at multiples of it (n_jobs independence)
 ALL_TYPES = ("std", "brandon", "exp", "brandon_exp")
 
 
@@ -80,7 +81,7 @@ def _fast_chunk(a):
     gt = np.full((k, 4), np.nan)
     gf = np.full((k, 4), np.nan)
     rms_t, rms_f = [], []
-    B = 40
+    B = FAST_BLOCK
     for c0 in range(0, k, B):
         sub = ids[c0 : c0 + B]
         spk_t, pos_f, spk_f = [], [], []
@@ -187,7 +188,11 @@ def master_analysis(
                     children=children, n_shuf=n_shuf, fix_rot_zero_bug=fix_rot_zero_bug,
                     fix_reflection=fix_reflection, xpearson_method=xpm, legacy_peaks=legacy_peaks,
                     types=types, keep_rm=keep_rm, exact=exact_fallback)
-        parts = [p for p in np.array_split(np.arange(n_shuf), n_jobs) if p.size]
+        n_blocks = -(-n_shuf // FAST_BLOCK)
+        parts = []
+        for blk in np.array_split(np.arange(n_blocks), n_jobs):
+            if blk.size:
+                parts.append(np.arange(blk[0] * FAST_BLOCK, min(n_shuf, (blk[-1] + 1) * FAST_BLOCK)))
         args = [dict(base, ids=p.tolist()) for p in parts]
         for p, (gt, gf, rt, rf) in zip(parts, pool_map(_fast_chunk, args, n_jobs)):
             grid_frm_shuff[:, 0, p] = gt.T
