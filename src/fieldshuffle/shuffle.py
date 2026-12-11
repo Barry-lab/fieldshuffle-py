@@ -1,0 +1,262 @@
+"""Field shuffle: port of ``fs_shufFields.m``.
+
+Index convention: ``shuf_inds`` is a flat array of length ``ny*nx`` in COLUMN-MAJOR bin
+order holding, for every target bin, the 0-based column-major index of the SOURCE bin
+whose values are moved there (``-1`` = never filled; only possible with a malformed
+segmentation).  Apply with :func:`apply_shuffle` (== MATLAB ``binXY(shufInds)``).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ._util import from_f, to_f
+
+TWO_PI = 2.0 * np.pi
+
+
+class FieldShuffleError(RuntimeError):
+    """Raised where the MATLAB code would error (index/dimension errors)."""
+
+
+@dataclass
+class ShuffleDraws:
+    """All the randomness of one call of ``fs_shufFields``.
+
+    field_perm : permutation of ``nField`` (MATLAB ``randperm(nField)``; the original
+        field ``i`` is processed in position ``field_perm[i]``:
+        ``fldBinLoc(p,:) = fldBinLoc``  ->  ``new[p[i]] = old[i]``)
+    centre_perm : permutation of ``nBin`` (movable bins); the new field centres are
+        ``bin2mv[centre_perm][:nField]`` (position ``k`` belongs to processed field ``k``)
+    orient1 : (nField,) in [0, 2pi); added to the within-field angles (processed order)
+    orient2 : (nField,) in [0, 2pi); added to the angles used to order bins around the
+        new centres (processed order)
+    """
+
+    field_perm: np.ndarray
+    centre_perm: np.ndarray
+    orient1: np.ndarray
+    orient2: np.ndarray
+
+
+def draw_shuffle(rng, n_fields, n_movable):
+    """Draw the randomness for one shuffle from a ``numpy.random.Generator``.
+
+    NOTE: differs from MATLAB's RNG (and draws all four quantities up front, in the order
+    perm, perm, orient1, orient2 - same order as MATLAB's calls) so results are
+    statistically, not bit-wise, equivalent to MATLAB.
+    """
+    field_perm = rng.permutation(n_fields)
+    centre_perm = rng.permutation(n_movable)
+    orient1 = rng.random(n_fields) * TWO_PI
+    orient2 = rng.random(n_fields) * TWO_PI
+    return ShuffleDraws(field_perm, centre_perm, orient1, orient2)
+
+
+def apply_shuffle(arr, shuf_inds):
+    """MATLAB ``arr(shufInds)`` for a 2-D array (column-major linear indexing)."""
+    arr = np.asarray(arr)
+    return from_f(to_f(arr)[shuf_inds], arr.shape)
+
+
+def _polar(dx, dy):
+    """cart2pol(dx, dy) -> (theta, r); r = sqrt(dx^2+dy^2) of integer-valued inputs so
+    exact ties between different offsets are bit-identical."""
+    return np.arctan2(dy, dx), np.sqrt(dx * dx + dy * dy)
+
+
+def _prepare(shape, fields, static_bin, draws, fix_reflection):
+    """Shared set-up of reference and fast version: returns
+    (n_all, ny, centres, proc_fields, member_seq (list of arrays, per processed field),
+    order_by_field (nField x n_all, -1 for excluded))"""
+    ny, nx = shape
+    n_all = ny * nx
+    n_field = len(fields)
+    static_bin = np.asarray(static_bin, dtype=np.int64).ravel()
+    is_static = np.zeros(n_all, dtype=bool)
+    is_static[static_bin] = True
+    bin2mv = np.flatnonzero(~is_static)
+    n_bin = bin2mv.size
+    if n_field > n_bin:
+        raise FieldShuffleError("more fields than movable bins (MATLAB: index exceeds array)")
+    field_perm = np.asarray(draws.field_perm)
+    if sorted(field_perm.tolist()) != list(range(n_field)):
+        raise ValueError("field_perm is not a permutation")
+    proc = [None] * n_field
+    for i, f in enumerate(fields):
+        proc[field_perm[i]] = f
+    centres = bin2mv[np.asarray(draws.centre_perm)][:n_field]
+    return n_all, ny, centres, proc, bin2mv, is_static
+
+
+def _member_orders(proc, is_static, orient1):
+    """Per processed field: its non-static member bins ordered by (r, theta+orient1)
+    (stable), i.e. the order in which they will be placed."""
+    seqs = []
+    for k, f in enumerate(proc):
+        keep = ~is_static[f.other]
+        other = f.other[keep]
+        if other.size == 0:
+            seqs.append(np.zeros(0, dtype=np.int64))
+            continue
+        theta = np.mod(f.theta[keep] + orient1[k], TWO_PI)
+        r = f.r[keep]
+        order = np.lexsort((theta, r))  # primary r, secondary theta, stable
+        seqs.append(other[order])
+    return seqs
+
+
+def _placement_order(ny, n_all, centres, orient2, fix_reflection):
+    """For every processed field the order of ALL bins by closeness to its new centre
+    (``sortrows([R, Th])``, stable), shape (nField, n_all) of 0-based linear indices."""
+    lin = np.arange(n_all)
+    bi, bj = lin % ny, lin // ny
+    ci, cj = centres % ny, centres // ny
+    out = np.empty((centres.size, n_all), dtype=np.int64)
+    for k in range(centres.size):
+        di = (bi - ci[k]).astype(float)
+        dj = (bj - cj[k]).astype(float)
+        # MATLAB: cart2pol(tmpJ, tmpI) - no minus sign (effective reflection, kept);
+        # fix_reflection=True would use (dJ, -dI) like the within-field polar coords.
+        theta, r = _polar(dj, -di if fix_reflection else di)
+        theta = np.mod(theta + orient2[k], TWO_PI)
+        out[k] = np.lexsort((theta, r))
+    return out
+
+
+def shuf_fields_reference(shape, fields, static_bin, draws, fix_reflection=False):
+    """Literal transliteration of ``fs_shufFields.m`` driven by explicit ``draws``.
+
+    Parameters
+    ----------
+    shape : (ny, nx)
+    fields : list of :class:`fieldshuffle.fields.Field` (MATLAB ``fldBinLoc``)
+    static_bin : 0-based column-major indices of bins that must not move (``find(binXY==0)``)
+    draws : :class:`ShuffleDraws`
+    fix_reflection : keep False for MATLAB behaviour.  The within-field polar coordinates
+        use ``cart2pol(dJ, -dI)`` but the placement coordinates use ``cart2pol(tmpJ, tmpI)``
+        (no minus): fields are therefore placed vertically reflected.
+
+    Returns
+    -------
+    shuf_inds : (ny*nx,) int array (column-major target order, source 0-based index).
+
+    Steps (MATLAB line comments in the source):
+      1. fields are processed in the order given by ``field_perm``;
+      2. new centres = first nField of the permuted movable bins; centres get the field
+         peaks, static bins map to themselves;
+      3. each field's own bins (static ones removed) are sorted by (r, theta+orient1);
+      4. all bins are sorted around every new centre by (r, theta+orient2), then the
+         bins already used as centres/static are blanked (``binOrdByFld``);
+      5. bins are taken round-robin: the (nField x maxBins) NaN-padded matrix is read in
+         COLUMN-MAJOR order (field 1's nearest bin, field 2's nearest bin, ..., field 1's
+         2nd nearest, ...); each is placed at the first non-blank bin of its field's
+         ``binOrdByFld`` row, which is then blanked in every row.
+
+    Raises :class:`FieldShuffleError` where MATLAB errors (more fields than bins, or a
+    field runs out of free bins, e.g. when a field peak is itself a static bin).
+    """
+    n_field = len(fields)
+    ny, nx = shape
+    n_all = ny * nx
+    static_bin = np.asarray(static_bin, dtype=np.int64).ravel()
+    shuf = np.full(n_all, -1, dtype=np.int64)
+    if n_field == 0:
+        shuf[:] = np.arange(n_all)
+        return shuf
+    n_all, ny, centres, proc, bin2mv, is_static = _prepare(
+        shape, fields, static_bin, draws, fix_reflection
+    )
+    shuf[centres] = [f.peak for f in proc]
+    shuf[static_bin] = static_bin
+    seqs = _member_orders(proc, is_static, np.asarray(draws.orient1))
+    bin_ord = _placement_order(ny, n_all, centres, np.asarray(draws.orient2), fix_reflection)
+    # blank centres and static bins
+    blank = np.zeros(n_all, dtype=bool)
+    blank[centres] = True
+    blank[static_bin] = True
+    # binOrdByFld as in MATLAB: zeros (here -1) where blanked
+    bin_ord = np.where(blank[bin_ord], -1, bin_ord)
+    # round-robin sequence: column-major read of the padded (nField x maxBins) matrix
+    n_per = np.array([s.size for s in seqs])
+    max_b = int(n_per.max()) if n_field else 0
+    seq_bins, seq_fld = [], []
+    for col in range(max_b):
+        for k in range(n_field):
+            if col < n_per[k]:
+                seq_bins.append(int(seqs[k][col]))
+                seq_fld.append(k)
+    for src, k in zip(seq_bins, seq_fld):
+        nz = np.flatnonzero(bin_ord[k] >= 0)
+        if nz.size == 0:
+            raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
+        nxt = int(bin_ord[k, nz[0]])
+        shuf[nxt] = src
+        bin_ord[bin_ord == nxt] = -1
+    return shuf
+
+
+def shuf_fields_arrays(shape, fields, static_bin, draws, fix_reflection=False):
+    """Fast equivalent of :func:`shuf_fields_reference` (identical output for the same
+    draws): instead of blanking ``binOrdByFld`` in every row it keeps one global
+    ``taken`` mask and a per-field pointer into its placement order."""
+    n_field = len(fields)
+    ny, nx = shape
+    n_all = ny * nx
+    static_bin = np.asarray(static_bin, dtype=np.int64).ravel()
+    shuf = np.full(n_all, -1, dtype=np.int64)
+    if n_field == 0:
+        shuf[:] = np.arange(n_all)
+        return shuf
+    n_all, ny, centres, proc, bin2mv, is_static = _prepare(
+        shape, fields, static_bin, draws, fix_reflection
+    )
+    shuf[centres] = [f.peak for f in proc]
+    shuf[static_bin] = static_bin
+    seqs = _member_orders(proc, is_static, np.asarray(draws.orient1))
+    bin_ord = _placement_order(ny, n_all, centres, np.asarray(draws.orient2), fix_reflection)
+    taken = np.zeros(n_all, dtype=bool)
+    taken[centres] = True
+    taken[static_bin] = True
+    ptr = np.zeros(n_field, dtype=np.int64)
+    n_per = np.array([s.size for s in seqs])
+    for col in range(int(n_per.max())):
+        for k in range(n_field):
+            if col >= n_per[k]:
+                continue
+            row = bin_ord[k]
+            p = ptr[k]
+            while p < n_all and taken[row[p]]:
+                p += 1
+            if p >= n_all:
+                raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
+            nxt = row[p]
+            taken[nxt] = True
+            ptr[k] = p + 1
+            shuf[nxt] = seqs[k][col]
+    return shuf
+
+
+def shuf_fields(seg, rng=None, draws=None, fix_reflection=False):
+    """One field shuffle of a :class:`fieldshuffle.fields.FieldSegmentation`.
+
+    Pass either a ``numpy.random.Generator`` (``rng``) or explicit ``draws``.  Returns the
+    flat ``shuf_inds`` (see module docstring).  Phase 1: pointer-based version of the
+    reference (bit-identical output for the same draws; tested)."""
+    if draws is None:
+        n_movable = int(np.prod(seg.shape)) - int(seg.static_bin.size)
+        draws = draw_shuffle(np.random.default_rng(rng), len(seg.fields), n_movable)
+    return shuf_fields_arrays(seg.shape, seg.fields, seg.static_bin, draws, fix_reflection)
+
+
+def shuf_fields_batch(seg, rng, n, fix_reflection=False):
+    """``n`` independent shuffles -> (n, ny*nx) int array (phase 1: simple loop; a batched
+    implementation can replace this without changing the signature)."""
+    rng = np.random.default_rng(rng)
+    n_movable = int(np.prod(seg.shape)) - int(seg.static_bin.size)
+    out = np.empty((n, int(np.prod(seg.shape))), dtype=np.int64)
+    for i in range(n):
+        d = draw_shuffle(rng, len(seg.fields), n_movable)
+        out[i] = shuf_fields_arrays(seg.shape, seg.fields, seg.static_bin, d, fix_reflection)
+    return out

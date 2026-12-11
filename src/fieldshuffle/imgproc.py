@@ -1,0 +1,276 @@
+"""Equivalents of the MATLAB Image Processing Toolbox functions used by the analysis.
+
+``imregionalmax/min``, ``find`` (column-major), ``bwlabel`` (8-conn), ``imrotate``
+(bilinear), ``interp2`` (linear) and ``watershed``.
+"""
+from __future__ import annotations
+
+import heapq
+
+import numpy as np
+from scipy import ndimage as ndi
+from skimage.morphology import local_maxima
+
+# ---------------------------------------------------------------------------
+# imrotate conventions.  These three module level defaults were chosen empirically
+# from the firstCellFig1 gridness equivalence test, see notes/phase1_equivalence.md
+# and DEVIATIONS.md.
+# ---------------------------------------------------------------------------
+ROTATION_DIRECTION = +1  # +1 = counter-clockwise as displayed (rows down), -1 = clockwise
+EDGE_MODE = "fill_blend"  # 'fill_blend' (zero-padded bilinear) or 'hard' (outside [1,n] -> 0)
+LOOSE_SIZE = "edges_ceil"  # see _loose_out_size; evidence in notes/phase1_equivalence.md
+
+
+def imregionalmax(a, conn=8):
+    """MATLAB ``imregionalmax`` for 2-D arrays / column vectors.
+
+    A regional maximum is a plateau (connected set of equal values) whose neighbours
+    are all strictly lower.  The array border is NOT treated as a lower neighbour, i.e.
+    plateaus touching the border can be maxima (skimage ``allow_borders=True``).
+    A constant array returns all-True (MATLAB's behaviour for a constant image is
+    documented as returning all ones; degenerate case only).
+    """
+    a = np.asarray(a, dtype=float)
+    shape = a.shape
+    a2 = a.reshape(-1, 1) if a.ndim == 1 else a
+    if a2.size and (a2 == a2.flat[0]).all():
+        return np.ones(shape, dtype=bool)  # constant image: vacuously a regional max
+    out = local_maxima(a2, connectivity=2 if conn == 8 else 1, allow_borders=True)
+    return out.reshape(shape).astype(bool)
+
+
+def imregionalmin(a, conn=8):
+    """MATLAB ``imregionalmin`` (see :func:`imregionalmax`)."""
+    return imregionalmax(-np.asarray(a, dtype=float), conn)
+
+
+def find_colmajor(mask):
+    """MATLAB ``[r, c] = find(mask)``: 0-based (rows, cols) in column-major order."""
+    c, r = np.nonzero(np.asarray(mask).T)
+    return r, c
+
+
+_S8 = np.ones((3, 3), dtype=int)
+
+
+def bwlabel8(mask):
+    """MATLAB ``bwlabel(mask, 8)``: labels numbered in column-major order of the first
+    pixel of each component (what MATLAB's run-length scan produces)."""
+    mask = np.asarray(mask, dtype=bool)
+    lab, n = ndi.label(mask, structure=_S8)
+    if n <= 1:
+        return lab
+    # first occurrence (column-major) of every label
+    flat = lab.ravel(order="F")
+    nz = np.flatnonzero(flat)
+    _, first = np.unique(flat[nz], return_index=True)  # labels sorted ascending
+    order = np.argsort(nz[first], kind="stable")  # component ranks by first pixel
+    remap = np.zeros(n + 1, dtype=lab.dtype)
+    remap[np.arange(1, n + 1)[order]] = np.arange(1, n + 1)
+    return remap[lab]
+
+
+# ---------------------------------------------------------------------------
+# imrotate
+# ---------------------------------------------------------------------------
+def _loose_out_size(in_shape, theta, loose_size):
+    """Output size of the 'loose' bounding box (candidate conventions, see DEVIATIONS.md).
+
+    'spec'   : half extents (n-1)/2, hiB = ceil(raw/2)*2, out = 2*hiB+1
+    'tight'  : half extents (n-1)/2, out = 2*ceil(raw)+1
+    'edges_ceil'  : half extents n/2 (pixel edges), out = ceil(2*raw)
+    'edges_round' : half extents n/2, out = round(2*raw)
+    'edges_ceil_odd' : as edges_ceil, bumped to odd
+    'ctr_ceil' : half extents (n-1)/2, out = ceil(2*raw)+1
+    """
+    edge_based = loose_size.startswith("edges")
+    hy = in_shape[0] / 2.0 if edge_based else (in_shape[0] - 1) / 2.0
+    hx = in_shape[1] / 2.0 if edge_based else (in_shape[1] - 1) / 2.0
+    c, s = np.cos(theta), np.sin(theta)
+    xs, ys = [], []
+    for cx in (-hx, hx):
+        for cy in (-hy, hy):
+            xs.append(abs(cx * c + cy * s))
+            ys.append(abs(-cx * s + cy * c))
+    rx, ry = max(xs), max(ys)
+    out = []
+    for raw in (ry, rx):
+        if loose_size == "spec":
+            out.append(int(2 * np.ceil(raw / 2.0) * 2.0 + 1))
+        elif loose_size == "tight":
+            out.append(int(2 * np.ceil(raw - 1e-9) + 1))
+        elif loose_size == "ctr_ceil":
+            out.append(int(np.ceil(2 * raw - 1e-9) + 1))
+        elif loose_size == "edges_ceil":
+            out.append(int(np.ceil(2 * raw - 1e-9)))
+        elif loose_size == "edges_round":
+            out.append(int(np.floor(2 * raw + 0.5)))
+        elif loose_size == "edges_ceil_odd":
+            o = int(np.ceil(2 * raw - 1e-9))
+            out.append(o + 1 if o % 2 == 0 else o)
+        else:
+            raise ValueError(loose_size)
+    return tuple(out)
+
+
+def _bilinear_fill(a, sy, sx, edge):
+    ny, nx = a.shape
+    pad = np.zeros((ny + 2, nx + 2))
+    pad[1:-1, 1:-1] = a
+    y0 = np.floor(sy)
+    x0 = np.floor(sx)
+    fy = sy - y0
+    fx = sx - x0
+    # blend region: coordinates in (-1, n) are interpolated against the zero padding
+    ok = (y0 >= -1) & (y0 <= ny - 1) & (x0 >= -1) & (x0 <= nx - 1)
+    if edge == "hard":
+        ok &= (sy >= 0) & (sy <= ny - 1) & (sx >= 0) & (sx <= nx - 1)
+    elif edge != "fill_blend":
+        raise ValueError(edge)
+    yi = np.clip(y0.astype(np.int64) + 1, 0, ny + 1)
+    xi = np.clip(x0.astype(np.int64) + 1, 0, nx + 1)
+    yi1 = np.clip(yi + 1, 0, ny + 1)
+    xi1 = np.clip(xi + 1, 0, nx + 1)
+    v = (
+        pad[yi, xi] * (1 - fy) * (1 - fx)
+        + pad[yi, xi1] * (1 - fy) * fx
+        + pad[yi1, xi] * fy * (1 - fx)
+        + pad[yi1, xi1] * fy * fx
+    )
+    return np.where(ok, v, 0.0)
+
+
+def imrotate_bilinear(a, angle_deg, bbox="crop", edge=None, direction=None, loose_size=None):
+    """MATLAB ``imrotate(a, angle, 'bilinear', bbox)`` for a 2-D double array.
+
+    Rotation is about the geometric centre ``((n-1)/2`` 0-based).  ``direction=+1`` is
+    counter-clockwise *as displayed* (row 0 on top).  Outside pixels are 0.
+    ``bbox='crop'`` keeps the input size; ``'loose'`` returns the enlarged array (size
+    per ``loose_size``).  Multiples of 90 degrees use exact ``np.rot90``.
+    ``edge``/``direction``/``loose_size`` default to the module level constants.
+    """
+    edge = EDGE_MODE if edge is None else edge
+    direction = ROTATION_DIRECTION if direction is None else direction
+    loose_size = LOOSE_SIZE if loose_size is None else loose_size
+    a = np.asarray(a, dtype=float)
+    ang = float(angle_deg)
+    if ang % 90 == 0:
+        k = int(round(ang / 90)) * direction
+        r = np.rot90(a, k)
+        if bbox == "loose" or r.shape == a.shape:
+            return r
+    theta = np.deg2rad(ang) * direction
+    if bbox == "crop":
+        out_shape = a.shape
+    elif bbox == "loose":
+        out_shape = _loose_out_size(a.shape, theta, loose_size)
+    else:
+        raise ValueError(bbox)
+    oy, ox = out_shape
+    yo = (np.arange(oy) - (oy - 1) / 2.0)[:, None]
+    xo = (np.arange(ox) - (ox - 1) / 2.0)[None, :]
+    c, s = np.cos(theta), np.sin(theta)
+    sx = xo * c - yo * s + (a.shape[1] - 1) / 2.0
+    sy = xo * s + yo * c + (a.shape[0] - 1) / 2.0
+    return _bilinear_fill(a, sy, sx, edge)
+
+
+# ---------------------------------------------------------------------------
+# interp2
+# ---------------------------------------------------------------------------
+def interp2_linear(z, xi, yi):
+    """MATLAB ``interp2(Z, XI, YI)`` (linear).  Sample points use 1-based grid
+    coordinates (``Z(1,1)`` is at x=1,y=1).  ``xi`` and ``yi`` may be 1-D vectors, in
+    which case they define a plaid grid with output shape ``(len(yi), len(xi))`` (MATLAB
+    row-vector XI with column-vector YI), or arrays of identical shape for pointwise
+    queries.  Points outside ``[1, n]`` (inclusive) give NaN."""
+    z = np.asarray(z, dtype=float)
+    xi = np.asarray(xi, dtype=float)
+    yi = np.asarray(yi, dtype=float)
+    if xi.ndim == 1 and yi.ndim == 1:
+        xi, yi = np.meshgrid(xi, yi)
+    ny, nx = z.shape
+    with np.errstate(invalid="ignore"):
+        bad = ~((xi >= 1) & (xi <= nx) & (yi >= 1) & (yi <= ny))  # also catches NaN
+        x = np.where(bad, 1.0, xi) - 1
+        y = np.where(bad, 1.0, yi) - 1
+    x0 = np.minimum(np.floor(x).astype(np.int64), max(nx - 2, 0))
+    y0 = np.minimum(np.floor(y).astype(np.int64), max(ny - 2, 0))
+    x1 = np.minimum(x0 + 1, nx - 1)
+    y1 = np.minimum(y0 + 1, ny - 1)
+    fx = x - x0
+    fy = y - y0
+    v = (
+        z[y0, x0] * (1 - fy) * (1 - fx)
+        + z[y0, x1] * (1 - fy) * fx
+        + z[y1, x0] * fy * (1 - fx)
+        + z[y1, x1] * fy * fx
+    )
+    return np.where(bad, np.nan, v)
+
+
+# ---------------------------------------------------------------------------
+# watershed
+# ---------------------------------------------------------------------------
+_NB8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]  # (di, dj), col-major
+_NB4 = [(0, -1), (-1, 0), (1, 0), (0, 1)]
+
+
+def watershed_matlab(a, conn=8, method="meyer"):
+    """Approximation of MATLAB ``watershed(a)`` (``a`` 2-D float; default connectivity 8).
+
+    ``method='meyer'`` (default): (1) regional minima (plateau aware) are labelled in
+    column-major component order; (2) a priority queue keyed by (pixel value, insertion
+    counter) is seeded with the unlabelled neighbours of the minima; (3) a popped pixel
+    whose labelled neighbours all share one label receives it (and its unqueued
+    neighbours are queued); a pixel that touches >1 labels becomes a ridge (0) and does
+    not propagate.  Returns an int array, 0 = ridge line.
+
+    MATLAB's mex implementation may break ties on plateaus differently; this is
+    documented in DEVIATIONS.md and cannot be verified without MATLAB.
+
+    ``method='skimage'``: ``skimage.segmentation.watershed(..., connectivity=2,
+    watershed_line=True)`` seeded with the same minima.
+    """
+    a = np.asarray(a, dtype=float)
+    ny, nx = a.shape
+    minima = imregionalmin(a, conn)
+    lab = bwlabel8(minima) if conn == 8 else ndi.label(minima)[0]
+    if method == "skimage":
+        from skimage.segmentation import watershed as sk_watershed
+
+        return sk_watershed(
+            a, markers=lab, connectivity=2 if conn == 8 else 1, watershed_line=True
+        ).astype(np.int64)
+    if method != "meyer":
+        raise ValueError(method)
+    nbs = _NB8 if conn == 8 else _NB4
+    lab = lab.astype(np.int64)
+    queued = np.zeros((ny, nx), dtype=bool)
+    heap: list = []
+    counter = 0
+
+    def push_neighbours(i, j):
+        nonlocal counter
+        for di, dj in nbs:
+            ii, jj = i + di, j + dj
+            if 0 <= ii < ny and 0 <= jj < nx and lab[ii, jj] == 0 and not queued[ii, jj]:
+                queued[ii, jj] = True
+                heapq.heappush(heap, (a[ii, jj], counter, ii, jj))
+                counter += 1
+
+    ri, ci = find_colmajor(lab > 0)
+    for i, j in zip(ri.tolist(), ci.tolist()):
+        push_neighbours(i, j)
+    while heap:
+        _, _, i, j = heapq.heappop(heap)
+        labs = set()
+        for di, dj in nbs:
+            ii, jj = i + di, j + dj
+            if 0 <= ii < ny and 0 <= jj < nx and lab[ii, jj] > 0:
+                labs.add(int(lab[ii, jj]))
+        if len(labs) == 1:
+            lab[i, j] = labs.pop()
+            push_neighbours(i, j)
+        # else: ridge pixel (stays 0), not propagated
+    return lab

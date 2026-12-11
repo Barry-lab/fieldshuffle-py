@@ -1,0 +1,8 @@
+numpy
+scipy
+scikit-image
+
+[test]
+pytest
+pytest-xdist
+hypothesis
