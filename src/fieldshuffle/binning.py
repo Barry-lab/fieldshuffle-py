@@ -54,9 +54,12 @@ def histnd(nd_data, nd_ranges, bin_size):
         raise NotImplementedError("histnd: only 1-D and 2-D implemented")
     keep = ~np.isnan(bins).any(axis=1)
     shape = tuple(int(m) for m in max_bin)
+    if n_dim == 1:
+        shape = (shape[0], 1)  # MATLAB accumarray(..., [max_bin 1]) -> column
     counts = np.zeros(shape, dtype=float)
     kb = bins[keep].astype(np.int64) - 1
-    np.add.at(counts, tuple(kb[:, d] for d in range(n_dim)), 1.0)
+    sub = tuple(kb[:, d] for d in range(n_dim)) + ((np.zeros(len(kb), dtype=np.int64),) if n_dim == 1 else ())
+    np.add.at(counts, sub, 1.0)
     return counts, bins
 
 
