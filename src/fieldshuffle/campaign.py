@@ -22,6 +22,10 @@ class FieldShuffler:
         ``seg_sigma_bins`` bins -> watershed -> ``fs_fixWatershed`` -> ``fs_binMembLoc``).
     order : ``'C'`` or ``'F'``: flat order of the returned indices (and of the arrays the
         caller will index: ``occ_raw.ravel(order)[idx]``).
+    Signed activity (tanh/linear units): the segmentation is done on ``num - m*occ`` with
+    ``m = min(num/occ)`` over visited bins when ``m < 0`` (see :func:`segment_fields`), so
+    unvisited bins never form a spurious maximum.
+
     on_error : ``'identity'`` (default) -> a shuffle that would raise (degenerate
         segmentation, e.g. a field peak that is an unvisited bin) returns the identity
         permutation and is counted in ``n_errors``; ``'raise'`` re-raises
@@ -42,14 +46,20 @@ class FieldShuffler:
         self.shape = occ.shape
         self.order = order
         self.on_error = on_error
-        self.seg = segment_fields(occ, num, seg_sigma_bins)
+        self.seg = segment_fields(occ, num, seg_sigma_bins, shift_negative=True)
         self.plan = ShufflePlan(self.seg.shape, self.seg.fields, self.seg.static_bin, fix_reflection)
-        self.n_errors = 0
+        self.n_errors = 0  # shuffles replaced by the identity (on_error='identity'), cumulative
+        self.n_shuffles = 0  # shuffles requested, cumulative
         ny, nx = self.shape
         # F flat index -> flat index in the requested order
         k = np.arange(ny * nx)
         i, j = k % ny, k // ny
         self._f2o = k if order == "F" else i * nx + j
+
+    @property
+    def error_fraction(self):
+        """Fraction of requested shuffles that degraded to the identity permutation."""
+        return self.n_errors / max(self.n_shuffles, 1)
 
     @property
     def n_fields(self):
@@ -66,6 +76,7 @@ class FieldShuffler:
         rng = np.random.default_rng(rng)
         out = np.empty((n, self.plan.n_all), dtype=np.int64)
         for m in range(n):
+            self.n_shuffles += 1
             d = draw_shuffle(rng, self.plan.n_field, self.plan.n_movable)
             try:
                 f = self.plan.shuffle(d)

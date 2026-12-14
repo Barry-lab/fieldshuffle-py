@@ -33,16 +33,24 @@ def _prep(sac):
     return sac
 
 
+CONST_RTOL = 1e-10  # a vector whose std is below CONST_RTOL * max|x| is treated as constant
+
+
 def _corr(a, b):
-    """MATLAB ``corr(a, b)`` for two column vectors (NaN if undefined)."""
+    """MATLAB ``corr(a, b)`` for two column vectors.  NaN if undefined: fewer than 2 points or
+    (numerically) constant input.  DEVIATION: MATLAB only returns NaN for an EXACTLY constant
+    vector; for round-off-level variation it returns a meaningless number in [-1, 1].  We
+    return NaN when std < 1e-10*max|x| (see DEVIATIONS.md) so that near-constant SACs of
+    silent cells give NaN gridness in both backends."""
     if a.size < 2:
         return np.nan
-    a = a - a.mean()
-    b = b - b.mean()
-    den = np.sqrt((a * a).sum() * (b * b).sum())
-    if den == 0:
+    a0 = a - a.mean()
+    b0 = b - b.mean()
+    sa = np.sqrt((a0 * a0).mean())
+    sb = np.sqrt((b0 * b0).mean())
+    if not (sa > CONST_RTOL * np.abs(a).max()) or not (sb > CONST_RTOL * np.abs(b).max()):
         return np.nan
-    return float((a * b).sum() / den)
+    return float((a0 * b0).sum() / np.sqrt((a0 * a0).sum() * (b0 * b0).sum()))
 
 
 def _get_g(sac, rot_sacs, mask):
@@ -255,8 +263,18 @@ def brandon_reg_ecc(sac, fix_centre=False, complex_scale="abs"):
     return r1, r2
 
 
+def _is_constant_sac(sac):
+    """All-NaN / constant SAC (silent cell): meaningless; DEVIATION (see DEVIATIONS.md): Brandon
+    gridness is NaN (literal MATLAB regularises the constant map and scores the interpolation
+    artefacts at its zero-filled border)."""
+    s = _prep(sac)
+    return s.size == 0 or bool(s.max() == s.min())
+
+
 def brandon_gridness(sac, legacy_peaks=False, **kw):
     """``sf_getBrandonG``: ``(bStd, bExp)`` = best of the two corrected SACs."""
+    if _is_constant_sac(sac):
+        return np.nan, np.nan
     r1, r2 = brandon_reg_ecc(sac, **kw)
     s1, e1, _ = fast_gridness(r1, legacy_peaks)
     s2, e2, _ = fast_gridness(r2, legacy_peaks)

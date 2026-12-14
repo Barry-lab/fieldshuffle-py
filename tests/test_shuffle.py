@@ -9,6 +9,7 @@ from fieldshuffle.shuffle import (
     draw_shuffle,
     shuf_fields,
     shuf_fields_arrays,
+    ShufflePlan,
     shuf_fields_batch,
     shuf_fields_reference,
 )
@@ -158,3 +159,27 @@ def test_batch_and_apply_shuffle():
         sp = apply_shuffle(spk, row)
         assert sp.sum() == spk.sum() and np.array_equal(np.sort(sp.ravel()), np.sort(spk.ravel()))
     assert np.array_equal(out, shuf_fields_batch(seg, 5, 4))  # deterministic for a seed
+
+
+def test_shuf_fields_reference_hand_derived_with_static_bins():
+    """Independent oracle (derived by hand, NOT using _prepare/_member_orders/_placement_order).
+
+    Same 4x4 map/fields as the first hand test, but bins 0 (in A), 12 and 15 (in B) are
+    unvisited/static.  bin2mv = [1..11, 13, 14] (13 bins).  Draws: field_perm=[1,0] (order B, A);
+    centre_perm=[3, 10, ...] -> centres bin2mv[3]=4 (B) and bin2mv[10]=11 (A); orient1=[pi,0];
+    orient2=[0,pi/2].  shuf[4]=10, shuf[11]=5, shuf[0,12,15]=0,12,15.
+    Own-bin orders (earlier derivation, static removed): B=[11,14,9,13,8]  A=[4,1,6,2,7,3]
+    Placement lists (centres 4,11 and static 0,12,15 blanked):
+      B: [8,5,9,1,6,13,10,2,14,7,3]    A: [10,7,14,6,9,3,13,2,5,1,8]
+    Round robin (column-major of rows B, A): 11B 4A 14B 1A 9B 6A 13B 2A 8B 7A 3A
+      11->8, 4->10, 14->5, 1->7, 9->9, 6->14, 13->1, 2->6, 8->13, 7->3, 3->2
+    """
+    ws, rm = hand_field_setup()
+    fields = bin_memb_loc(ws, rm)
+    static = np.array([0, 12, 15])
+    centre_perm = np.array([3, 10, 0, 1, 2, 4, 5, 6, 7, 8, 9, 11, 12])
+    d = ShuffleDraws(np.array([1, 0]), centre_perm, np.array([np.pi, 0.0]), np.array([0.0, np.pi / 2]))
+    expected = [0, 13, 3, 7, 10, 14, 2, 1, 11, 9, 4, 5, 12, 8, 6, 15]
+    assert shuf_fields_reference((4, 4), fields, static, d).tolist() == expected
+    assert shuf_fields_arrays((4, 4), fields, static, d).tolist() == expected
+    assert ShufflePlan((4, 4), fields, static).shuffle(d).tolist() == expected

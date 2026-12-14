@@ -16,7 +16,7 @@ from scipy import ndimage as ndi
 from scipy.fft import irfft2, next_fast_len, rfft2
 
 from ._util import matlab_round
-from .gridness import ROT_AMOUNTS, EXP_G_MAX, EXP_G_MIN, EXP_G_STEP, brandon_reg_ecc
+from .gridness import _is_constant_sac, ROT_AMOUNTS, EXP_G_MAX, EXP_G_MIN, EXP_G_STEP, brandon_reg_ecc
 from .imgproc import find_colmajor, imregionalmax, imregionalmin, rotation_operator
 from .smoothing import fspecial_gaussian
 
@@ -37,7 +37,7 @@ def _kernel_fft(map_shape, kern_type, kern_size):
         raise ValueError(kern_type)
     ky, kx = kern.shape
     P = (next_fast_len(ny + ky - 1), next_fast_len(nx + kx - 1))
-    return rfft2(kern, s=P), P, ((ky + 1) // 2, (kx + 1) // 2)
+    return rfft2(kern, s=P), P, (ky // 2 + 1, kx // 2 + 1)
 
 
 def _filter_same_conv_batch(stack, map_shape, kern_type, kern_size):
@@ -116,7 +116,7 @@ def imfilter_same_conv_cropped(a, h):
     gaussian).  Equal to the faithful result up to summation-order round-off (~1e-16)."""
     from scipy.signal import convolve2d
 
-    cy, cx = (h.shape[0] + 1) // 2, (h.shape[1] + 1) // 2
+    cy, cx = h.shape[0] // 2 + 1, h.shape[1] // 2 + 1
     nz = np.argwhere(h != 0)
     (r0, c0), (r1, c1) = nz.min(axis=0), nz.max(axis=0)
     sy, sx = cy - 1 - r0, cx - 1 - c0
@@ -173,59 +173,6 @@ def _auto_direct(m):
     s1xs2 = corr(s, s)
     return _pearson_from_terms(
         s1xs2[None], sum1[None], sum1[::-1, ::-1][None], sum1sq[None], sum1sq[::-1, ::-1][None], nb[None]
-    )[0]
-
-
-FFT_DELTA = 1e-9  # target bound on FFT-induced error of the Pearson coefficient
-FFT_EPS = 5e-16  # assumed relative FFT round-off (x log factor)
-
-
-def imfilter_same_conv_cropped(a, h):
-    """Same as ``smoothing.imfilter_same_conv`` but the kernel is cropped to the bounding box
-    of its non-zero taps (exact zeros add exactly 0; ~5x faster for the full-map-size
-    gaussian).  Equal to the faithful result up to summation-order round-off (~1e-16)."""
-    from scipy.signal import convolve2d
-
-    cy, cx = (h.shape[0] + 1) // 2, (h.shape[1] + 1) // 2
-    nz = np.argwhere(h != 0)
-    (r0, c0), (r1, c1) = nz.min(axis=0), nz.max(axis=0)
-    sy, sx = cy - 1 - r0, cx - 1 - c0
-    full = convolve2d(a, h[r0 : r1 + 1, c0 : c1 + 1], mode="full")
-    return full[sy : sy + a.shape[0], sx : sx + a.shape[1]]
-
-
-def make_smooth_ratemap_direct(bin_pos, bin_spk, sigma, exact=False):
-    """Direct-convolution rate map; ``exact=True`` is literally the faithful function,
-    otherwise a cropped-kernel version (same value up to ~1e-16)."""
-    from .smoothing import make_smooth_ratemap
-
-    if exact:
-        return make_smooth_ratemap(bin_pos, bin_spk, sigma, "gaus")[0]
-    bin_pos = np.asarray(bin_pos, dtype=float)
-    kern = fspecial_gaussian(bin_pos.shape, sigma)
-    vis = bin_pos != 0
-    with np.errstate(divide="ignore", invalid="ignore"):
-        denom = imfilter_same_conv_cropped(vis.astype(float), kern)
-        smth_pos = imfilter_same_conv_cropped(bin_pos, kern) / denom
-        smth_spk = imfilter_same_conv_cropped(np.asarray(bin_spk, dtype=float), kern) / denom
-        rm = smth_spk / smth_pos
-    rm[~vis] = np.nan
-    return rm
-
-
-def _auto_direct(m):
-    """Direct (non-FFT) autocorrelogram of one map: same arithmetic as ``xpearson`` but
-    4 instead of 6 convolutions (sum2 = rot180(sum1); counts by rounded FFT)."""
-    from scipy.signal import convolve2d, fftconvolve
-
-    ones = (~np.isnan(m)).astype(float)
-    s = np.where(np.isnan(m), 0.0, m)
-    corr = lambda a, b: convolve2d(a, b[::-1, ::-1], mode="full")  # noqa: E731
-    nb = np.round(fftconvolve(ones, ones[::-1, ::-1]))
-    sum1 = corr(ones, s)
-    sum1sq = corr(ones, s * s)
-    return _pearson_from_terms(
-        corr(s, s)[None], sum1[None], sum1[::-1, ::-1][None], sum1sq[None], sum1sq[::-1, ::-1][None], nb[None]
     )[0]
 
 
@@ -317,15 +264,22 @@ def _nanmax3(a, b, c):
     return np.fmax(np.fmax(a, b), c)
 
 
-def _corr_stats(n, sa, sb, sab, saa, sbb):
+WEAK_RATIO = 1e-6  # centred variance / second moment below which sufficient statistics lose precision
+
+
+def _corr_stats(n, sa, sb, sab, saa, sbb, return_weak=False, ms=None):
     with np.errstate(divide="ignore", invalid="ignore"):
         cov = sab - sa * sb / n
         va = saa - sa * sa / n
         vb = sbb - sb * sb / n
         den = np.sqrt(va * vb)
         c = cov / den
+        weak = (va < WEAK_RATIO * saa) | (vb < WEAK_RATIO * sbb) | ~np.isfinite(c) | (np.abs(c) > 1)
+        if ms is not None:  # near-constant on the RAW scale (std < 1e-8 * rms): defer to the direct rule
+            weak |= (va < 1e-16 * n * ms[0]) | (vb < 1e-16 * n * ms[1])
     bad = ~(den > 0) | (n < 2)
-    return np.where(bad, np.nan, c)
+    c = np.where(bad, np.nan, c)
+    return (c, weak & ~bad) if return_weak else c
 
 
 def _nan_reduce_max(x, axis):
@@ -417,6 +371,7 @@ def fast_gridness_batch(sacs, legacy_peaks=False):
         M = idx.size
         off = (np.arange(M) * n_ring)[:, None] + dst_f[None, :]
         a = sacs[idx].reshape(M, -1)
+        ms_a = (a * a).mean(axis=1)
         a = a - a.mean(axis=1, keepdims=True)
 
         def ring(x):
@@ -427,18 +382,29 @@ def fast_gridness_batch(sacs, legacy_peaks=False):
         cors = []
         for k in range(5):
             b = rots[k][idx]
+            ms_b = (b * b).mean(axis=1)
             b = b - b.mean(axis=1, keepdims=True)
             sb, sbb, sab = ring(b), ring(b * b), ring(a * b)
-            cors.append((sb, sbb, sab))
+            cors.append((sb, sbb, sab, ms_b))
         for m_i, i in enumerate(idx):
             ext = np.array(ext_list[i])
             rad = rad_list[i]
             ck = []
+            weak = np.zeros(ext.size, dtype=bool)
             for k in range(5):
-                sb, sbb, sab = cors[k]
+                sb, sbb, sab, ms_b = cors[k]
                 d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
                 n = n_cum[0, ext] - n_cum[0, rad]
-                ck.append(_corr_stats(n, d(sa), d(sb), d(sab), d(saa), d(sbb)))
+                c_k, w_k = _corr_stats(n, d(sa), d(sb), d(sab), d(saa), d(sbb), return_weak=True, ms=(ms_a[m_i], ms_b[m_i]))
+                ck.append(c_k)
+                weak |= w_k
+            if weak.any():  # near-constant mask: recompute those masks with the centred (direct) formula
+                central = dst <= rad
+                sac_i = sacs[i]
+                for j in np.flatnonzero(weak):
+                    msk = (dst <= ext[j]) & ~central
+                    for k in range(5):
+                        ck[k][j] = _corr_vec(sac_i[msk], rots[k][i].reshape(ny, nx)[msk])
             g = np.fmin(ck[0], ck[1]) - np.fmax(np.fmax(ck[2], ck[3]), ck[4])
             # fmin/fmax ignore NaN; MATLAB: NaN only if all inputs NaN (same semantics)
             exp_g[i] = _nan_reduce_max(g, 0)
@@ -447,14 +413,9 @@ def fast_gridness_batch(sacs, legacy_peaks=False):
 
 
 def _corr_vec(a, b):
-    if a.size < 2:
-        return np.nan
-    a = a - a.mean()
-    b = b - b.mean()
-    den = np.sqrt((a * a).sum() * (b * b).sum())
-    if den == 0:
-        return np.nan
-    return float((a * b).sum() / den)
+    from .gridness import _corr
+
+    return _corr(a, b)
 
 
 def brandon_gridness_batch(sacs, legacy_peaks=False, **kw):
@@ -467,6 +428,8 @@ def brandon_gridness_batch(sacs, legacy_peaks=False, **kw):
     N = sacs.shape[0]
     cand = []  # (map index, array)
     for i in range(N):
+        if _is_constant_sac(sacs[i]):  # silent cell: NaN (same rule as the faithful function)
+            continue
         r1, r2 = brandon_reg_ecc(sacs[i], **kw)
         cand.append((i, 0, r1))
         cand.append((i, 1, r2))

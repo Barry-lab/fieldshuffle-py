@@ -53,7 +53,8 @@ def imregionalmax(a, conn=8, backend="scipy"):
     shape = a.shape
     a3 = a.reshape(-1, 1) if a.ndim == 1 else a
     if backend == "skimage":
-        
+        from skimage.morphology import local_maxima
+
         if a3.ndim == 2:
             if a3.size and (a3 == a3.flat[0]).all():
                 return np.ones(shape, dtype=bool)

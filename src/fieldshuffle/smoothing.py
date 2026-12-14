@@ -31,20 +31,20 @@ def fspecial_gaussian(shape, sigma):
 
 
 def imfilter_same_conv(a, h):
-    """``imfilter(a, h, 'same', 'conv')``: zero padding, output size of ``a``.
+    """``imfilter(a, h, 'same', 'conv')`` == ``conv2(a, h, 'same')``: zero padding, size of ``a``.
 
-    Output(i) = sum_j a(j) h(i-j+c-1) with kernel centre ``c = floor((size(h)+1)/2)``
-    (1-based, of the *unflipped* kernel) - implemented as a full convolution sliced
-    ``[c-1 : c-1+M]``.  For even kernels this shifts the result by half a bin.
-    NOTE: whether MATLAB applies the centre rule to the flipped or the unflipped
-    kernel for even sizes is unverified (see DEVIATIONS.md); odd sizes are exact.
+    MATLAB rotates ``h`` by 180 degrees and correlates with the kernel centre
+    ``floor((m+1)/2)`` (1-based) of the ROTATED kernel; this equals the central part of the
+    full convolution starting at 0-based index ``floor(m/2)`` (``m`` = kernel size per
+    dimension), e.g. m=2: ``out[i] = full[i+1]``.  Odd sizes: ``(m-1)/2`` as always.
+    (Resolved by derivation, see DEVIATIONS.md; an earlier version used the unflipped kernel's
+    centre and was off by one bin for even kernels.)
     """
     a = np.asarray(a, dtype=float)
     h = np.asarray(h, dtype=float)
     full = convolve2d(a, h, mode="full")
-    cy = (h.shape[0] + 1) // 2
-    cx = (h.shape[1] + 1) // 2
-    return full[cy - 1 : cy - 1 + a.shape[0], cx - 1 : cx - 1 + a.shape[1]]
+    sy, sx = h.shape[0] // 2, h.shape[1] // 2
+    return full[sy : sy + a.shape[0], sx : sx + a.shape[1]]
 
 
 def make_smooth_ratemap(bin_pos, bin_spk, kern_size, kern_type="boxcar", smth_type="norm"):

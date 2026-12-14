@@ -67,8 +67,8 @@ def test_degenerate_identity_and_raise():
     num = np.zeros((4, 4))  # flat rate: one field, peak = first bin = static
     fs = FieldShuffler(occ, num, on_error="identity")
     idx = fs.indices(0, 3)
-    if fs.n_errors:  # degenerate -> identity rows
-        assert (idx == np.arange(16)).all() and fs.n_errors == 3
+    assert fs.n_errors > 0  # this segmentation is degenerate (field peak on an unvisited bin)
+    assert (idx == np.arange(16)).all() and fs.n_errors == 3 and fs.error_fraction == 1.0
     with pytest.raises(FieldShuffleError):
         FieldShuffler(occ, num, on_error="raise").indices(0, 2)
 
@@ -79,3 +79,44 @@ def test_nan_inputs_treated_as_unvisited():
     occ2[5, 5] = np.nan
     fs = FieldShuffler(occ2, num)
     assert np.isin(5 * occ.shape[1] + 5, fs.static_index)
+
+
+def tanh_case(off, seed=0, n=50):
+    """critic probe p3: tanh units can be negative."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:n, :n]
+    occ = rng.integers(5, 20, (n, n)).astype(float)
+    occ[rng.random((n, n)) < 0.03] = 0
+    occ[:, :2] = 0
+    g = sum(np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 10) for cy in range(5, 50, 12) for cx in range(5, 50, 12))
+    return occ, np.tanh(g + off) * occ
+
+
+@pytest.mark.parametrize("off", [0.0, -0.2, -0.5, -1.5])
+def test_negative_rates_give_valid_nonidentity_shuffles(off):
+    occ, num = tanh_case(off)
+    fs = FieldShuffler(occ, num, seg_sigma_bins=3)
+    st = set(fs.seg.static_bin.tolist())
+    assert not any(f.peak in st for f in fs.seg.fields)  # no field peak on an unvisited bin
+    idx = fs.indices(0, 15)
+    assert fs.n_errors == 0 and fs.error_fraction == 0.0 and fs.n_shuffles == 15
+    ident = np.arange(idx.shape[1])
+    assert not any((r == ident).all() for r in idx)
+    stat = fs.static_index
+    for r in idx:
+        assert sorted(r.tolist()) == list(range(r.size)) and (r[stat] == stat).all()
+
+
+def test_shift_negative_is_off_by_default_in_segment_fields():
+    from fieldshuffle.fields import segment_fields
+
+    occ, num = tanh_case(-0.5)
+    plain = segment_fields(occ, num, 3.0)
+    shifted = segment_fields(occ, num, 3.0, shift_negative=True)
+    st = set(plain.static_bin.tolist())
+    assert any(f.peak in st for f in plain.fields)  # the failure mode the shift fixes
+    assert not any(f.peak in set(shifted.static_bin.tolist()) for f in shifted.fields)
+    # non-negative input: identical segmentation either way
+    occ2, num2 = blob_case(2)
+    a, b = segment_fields(occ2, num2, 3.0), segment_fields(occ2, num2, 3.0, shift_negative=True)
+    assert np.array_equal(a.ws_al, b.ws_al)

@@ -259,3 +259,67 @@ def test_run_cells_deterministic_and_job_cap():
     assert a == b
     with pytest.raises(ValueError):
         run_cells(_sq, [1, 2], n_jobs=4)
+
+
+def _both(sac, legacy):
+    f = gridness4(sac, legacy)
+    b = gridness4_batch(sac[None], legacy)[0][0]
+    return f, b
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_silent_and_constant_sacs_are_nan_in_both_backends(legacy):
+    rm = np.zeros((50, 50))
+    rm[:, :3] = np.nan
+    sacs = [xpearson(rm), xpearson(np.zeros((30, 30))), xpearson(np.full((30, 30), np.nan)), np.full((41, 41), -1.0), np.full((41, 41), 0.3), np.full((41, 41), np.nan)]
+    for sac in sacs:
+        f, b = _both(sac, legacy)
+        assert np.isnan(f).all(), f
+        assert np.isnan(b).all(), b
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_near_constant_sacs_fast_equals_faithful(legacy):
+    rng = np.random.default_rng(0)
+    for amp in (1e-15, 1e-13, 1e-11, 1e-9, 1e-6):
+        base = np.full((45, 45), -1.0)
+        sac = base + amp * rng.standard_normal(base.shape)
+        f, b = _both(sac, legacy)
+        assert np.allclose(f, b, atol=1e-8, equal_nan=True), (amp, f, b)
+    # near-constant after Brandon-style regularisation of a silent map (critic probe p7)
+    from fieldshuffle.gridness import brandon_reg_ecc
+
+    rm = np.zeros((50, 50))
+    rm[:, :3] = np.nan
+    r1, r2 = brandon_reg_ecc(xpearson(rm))
+    from fieldshuffle.gridness import fast_gridness
+
+    for r in (r1, r2):
+        a = fast_gridness(r, legacy)
+        b = fast_gridness_batch(r[None], legacy)
+        assert np.allclose(a[:2], [b[0][0], b[1][0]], atol=1e-8, equal_nan=True)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_sparse_maps_few_spikes_fast_equals_faithful(legacy):
+    from fieldshuffle.binning import bin_dwell, bin_spikes
+
+    rng = np.random.default_rng(5)
+    path = np.clip(np.cumsum(rng.normal(0, 1.2, (30000, 2)), axis=0) % 100, 0, 100)
+    bx = bin_dwell(path, (0, 100, 0, 100), 2.0)
+    for k in range(30):
+        spk = np.sort(rng.integers(1, 30000, int(rng.integers(0, 6))))
+        rm = make_smooth_ratemap(bx, bin_spikes(path, (0, 100, 0, 100), 2.0, spk), 1.5, "gaus")[0]
+        f, b = _both(xpearson(rm), legacy)
+        assert np.allclose(f, b, atol=1e-8, equal_nan=True), (k, f, b)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_fast_master_equals_faithful_current_and_legacy_peaks(legacy):
+    from test_master_fast import WIN, cell
+    from fieldshuffle.master import master_analysis
+
+    path, spk = cell(12, 5.0, 21)
+    a = master_analysis(path, spk, 2.0, 8, WIN, rng=4, backend="faithful", seeding="per_shuffle", legacy_peaks=legacy)
+    b = master_analysis(path, spk, 2.0, 8, WIN, rng=4, backend="fast", legacy_peaks=legacy)
+    assert np.allclose(a.grid_frm_shuff, b.grid_frm_shuff, atol=1e-8, equal_nan=True)

@@ -209,3 +209,13 @@ def test_meyer_watershed_and_imgproc_do_not_need_skimage():
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_regionalmax_skimage_backend_runs_and_agrees():
+    pytest.importorskip("skimage")
+    rng = np.random.default_rng(3)
+    a = rng.integers(0, 4, size=(9, 11)).astype(float)
+    assert np.array_equal(imregionalmax(a, backend="skimage"), imregionalmax(a))
+    st = rng.integers(0, 4, size=(3, 9, 11)).astype(float)
+    assert np.array_equal(imregionalmax(st, backend="skimage"), imregionalmax(st))
+    assert np.array_equal(imregionalmin(a, backend="skimage"), imregionalmin(a))

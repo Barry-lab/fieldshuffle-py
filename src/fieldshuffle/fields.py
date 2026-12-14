@@ -99,12 +99,23 @@ def bin_memb_loc(ws_al, rm):
     return fields
 
 
-def segment_fields(bin_pos, bin_spk, sigma=3.0, ws_method="meyer"):
+def segment_fields(bin_pos, bin_spk, sigma=3.0, ws_method="meyer", shift_negative=False):
     """Preparation for the field shuffle exactly as in ``fs_masterAnalysis.m``:
     gaussian (sigma=3) ratemap, unvisited bins set to 0, ``watershed(-rm)``,
     ``fs_fixWatershed``, ``fs_binMembLoc``; ``static_bin`` = ``find(binXY==0)``.
-    ``ws_method``: 'meyer' (default) or 'skimage' (see :func:`watershed_matlab`)."""
+    ``ws_method``: 'meyer' (default) or 'skimage' (see :func:`watershed_matlab`).
+    ``shift_negative``: optional (default False = literal MATLAB) handling of negative rates, see code."""
     bin_pos = np.asarray(bin_pos, dtype=float)
+    if shift_negative:
+        # Faithful MATLAB assumes rates >= 0 (unvisited bins are set to 0 before watershed(-rm)).
+        # For signed activity (tanh / linear units) segment on num - m*occ with m the minimum
+        # raw visited rate: after smoothing this is exactly rm - m >= 0 (a weighted average).
+        bs = np.asarray(bin_spk, dtype=float)
+        vis = bin_pos > 0
+        if vis.any():
+            m = float(np.min(bs[vis] / bin_pos[vis]))
+            if m < 0:
+                bin_spk = bs - m * bin_pos
     rm_gaus, _, _ = make_smooth_ratemap(bin_pos, bin_spk, sigma, "gaus", "norm")
     ws_rm = rm_gaus.copy()
     ws_rm[bin_pos == 0] = 0.0

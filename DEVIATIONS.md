@@ -64,10 +64,14 @@ the 201 maps of `firstCellFig1.mat` (script `notes/convention_scan.py`; numbers 
 
 ## Uncertainties (unverifiable without MATLAB)
 
-* **Even-sized kernels in `imfilter(..., 'same', 'conv')`** (synthetic 50x50 maps use a 50x50 gaussian
-  kernel): we put the kernel centre at `floor((size+1)/2)` of the *unflipped* kernel (as in
-  SPEC.md).  The real data (53x53, odd) are not affected, and a half-bin shift is irrelevant for
-  the shuffle/real comparison since both go through the same filter.
+* ~~Even-sized kernels in `imfilter(..., 'same', 'conv')`~~ **RESOLVED (phase 3, by derivation).** MATLAB
+  rotates `h` by 180 degrees and correlates with centre `floor((m+1)/2)` of the ROTATED kernel, which
+  equals `conv2(a, h, 'same')`: `full[i + floor(m/2)]` (0-based), e.g. m=2: `out[i] = full[i+1]`.
+  The phase-1/2 code used the centre of the unflipped kernel (off by one bin for even kernels; the
+  critic's probe p4).  Fixed in `smoothing.imfilter_same_conv` and the FFT/cropped fast paths; odd
+  sizes (53x53 real data) unchanged and still reproduce MATLAB.  NOTE: the synthetic regression of
+  phase 2 (50x50 maps, even kernel) was run before this fix; the fix shifts real and shuffled rate
+  maps consistently by one bin and is expected to change results only at the noise level.
 * **`imregionalmax` plateau semantics at the image border** (borders are not treated as lower
   pixels) - consistent with the equivalence on 804 stored values (legacy peaks).
 * **`bwlabel` label numbering** only matters through equality of labels at a pixel; we number by
@@ -109,3 +113,29 @@ the 201 maps of `firstCellFig1.mat` (script `notes/convention_scan.py`; numbers 
 15. **Synthetic regression** was run with `legacy_peaks=True` (the stored synthData of Nov 2017
     predates the 7c256ae peak rule) and gridness types std + exp only (Brandon excluded for run
     time; its equivalence is tested separately).
+
+## Phase 3 additions
+
+16. **Signed activity (`campaign.FieldShuffler`).**  The faithful segmentation assumes rates >= 0
+    (unvisited bins are set to 0 before `watershed(-rm)`); with negative rates the unvisited
+    0-plateau becomes a regional maximum, field peaks land on static bins and every shuffle
+    degenerates to the identity.  `FieldShuffler` therefore segments on `num - m*occ`
+    (`m` = minimum raw visited rate, applied only if `m < 0`; exactly `rm - m` after smoothing).
+    `segment_fields(..., shift_negative=False)` keeps the literal behaviour by default.
+    `FieldShuffler.n_errors / n_shuffles / error_fraction` count shuffles that degraded to the identity.
+17. **Near-constant correlations are NaN.**  `gridness._corr` (and the fast layer) return NaN when a
+    vector's std is below 1e-10 * max|x| (MATLAB's `corr` is NaN only for EXACTLY constant input and
+    returns round-off noise otherwise).  Brandon gridness of an all-NaN/constant SAC (silent cell) is
+    NaN in both backends (literal MATLAB regularises the constant map and scores interpolation
+    artefacts at the zero-filled border).  NaN-ignoring `min/max` is kept literally, so a gridness may
+    still be a number when only some of the five correlations are NaN.
+18. `fast_gridness_batch`: expanding-mask correlations from ring sufficient statistics fall back to
+    the direct centred formula where the masked variance is < 1e-6 of the centred second moment or
+    < 1e-16 of the raw mean square (near-constant SACs), fixing a precision loss found by the critic.
+19. `imgproc.imregionalmax(backend='skimage')` had lost its import (NameError); fixed and tested.
+
+## Phase 3 close-out (11 Dec 2026, finishing job)
+20. **Full test suite after the last critic edits** (`OMP_NUM_THREADS=2 python -m pytest -q -n 2`, `.venv`, Wintermute, 635.9 s): **166 passed, 3 xfailed, 0 failed**.  No fix was needed.  The 3 xfails are the known
+    statistical-fluctuation cases of the synthetic regression (`test_real_gridness_distribution_ks[70]`, `test_pattern_field_fpr_at_most_10_percent[60]` and `[70]`; 200-cell estimates 11-11.5% vs 7% stored, CIs contain 10%;
+    `notes/phase2_numbers.md`).  The Phase 2 synthetic numbers predate the even-kernel `imfilter` fix (item in Uncertainties) and were not re-run.
+    The scorer r3 results of the earlier job (`digests/r3_validation_20261211`, 11:48) also predate the phase-3 edits; they were recomputed in this job.

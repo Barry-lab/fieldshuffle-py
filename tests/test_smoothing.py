@@ -6,7 +6,8 @@ from fieldshuffle.smoothing import fspecial_gaussian, imfilter_same_conv, make_s
 def brute_imfilter_conv(a, h):
     ny, nx = a.shape
     ky, kx = h.shape
-    cy, cx = (ky + 1) // 2 - 1, (kx + 1) // 2 - 1  # 0-based centre of the unflipped kernel
+    # independent oracle: MATLAB conv2(a, h, 'same'): out(i,j) = sum a(k,l) h(i-k+floor(ky/2), j-l+floor(kx/2))
+    cy, cx = ky // 2, kx // 2
     out = np.zeros_like(a)
     for i in range(ny):
         for j in range(nx):
@@ -57,8 +58,27 @@ def test_imfilter_delta_shift_even_kernel():
     a[2, 2] = 1
     h = np.arange(1, 17, dtype=float).reshape(4, 4)
     out = imfilter_same_conv(a, h)
-    # centre tap of an even kernel is index (4+1)//2-1 = 1 (0-based): out(i) = h[i-2+1]
-    assert out[2, 2] == h[1, 1] and out[3, 3] == h[2, 2] and out[1, 1] == h[0, 0]
+    # conv2 'same': centre tap of an even kernel is index floor(4/2)=2 (0-based): out(i) = h[i-2+2]
+    assert out[2, 2] == h[2, 2] and out[3, 3] == h[3, 3] and out[1, 1] == h[1, 1]
+
+
+def test_imfilter_m2_delta_matches_conv2_same():
+    from scipy.signal import convolve2d
+
+    a = np.zeros((1, 6))
+    a[0, 2] = 1
+    h = np.array([[1.0, 2.0]])
+    assert imfilter_same_conv(a, h)[0].tolist() == [0, 1, 2, 0, 0, 0]
+    # (scipy's 'same' centres even kernels differently from MATLAB; only odd sizes can use it)
+    k = fspecial_gaussian((51, 51), 3)
+    d = np.zeros((50, 50))
+    d[20, 20] = 1
+    assert np.allclose(imfilter_same_conv(d, k), convolve2d(d, k, mode="same"), atol=1e-15)
+    # even gaussian: centre of mass of the response is half a bin before the delta (conv2 same)
+    k = fspecial_gaussian((50, 50), 3)
+    r = imfilter_same_conv(d, k)
+    yy, xx = np.mgrid[:50, :50]
+    assert abs((r * yy).sum() / r.sum() - 19.5) < 1e-6 and abs((r * xx).sum() / r.sum() - 19.5) < 1e-6
 
 
 def test_make_smooth_ratemap_boxcar_hand():
