@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 .hypothesis/
 results/*.npz
+results/n1000/*.npz

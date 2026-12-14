@@ -1,0 +1,263 @@
+16:52:10 start {'cells': 1000, 'shuf': 100, 'scales': [60, 70, 80], 'types': ('std', 'exp'), 'seed': 777, 'legacy_peaks': True, 'git': '14ec520'}
+16:53:01 scale 60: 20/1000 cells, 51s
+16:53:51 scale 60: 40/1000 cells, 101s
+16:54:35 scale 60: 60/1000 cells, 145s
+16:55:27 scale 60: 80/1000 cells, 197s
+16:56:15 scale 60: 100/1000 cells, 245s
+16:56:59 scale 60: 120/1000 cells, 289s
+16:57:49 scale 60: 140/1000 cells, 339s
+16:58:42 scale 60: 160/1000 cells, 392s
+16:59:31 scale 60: 180/1000 cells, 441s
+17:00:29 scale 60: 200/1000 cells, 499s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+17:01:24 scale 60: 220/1000 cells, 554s
+17:02:20 scale 60: 240/1000 cells, 610s
+17:03:18 scale 60: 260/1000 cells, 668s
+17:04:11 scale 60: 280/1000 cells, 721s
+17:05:10 scale 60: 300/1000 cells, 780s
+17:06:08 scale 60: 320/1000 cells, 838s
+17:07:01 scale 60: 340/1000 cells, 891s
+17:07:58 scale 60: 360/1000 cells, 948s
+17:08:56 scale 60: 380/1000 cells, 1006s
+17:09:49 scale 60: 400/1000 cells, 1059s
+17:10:47 scale 60: 420/1000 cells, 1117s
+17:11:47 scale 60: 440/1000 cells, 1177s
+17:12:39 scale 60: 460/1000 cells, 1229s
+17:13:40 scale 60: 480/1000 cells, 1290s
+17:14:43 scale 60: 500/1000 cells, 1353s
+17:15:41 scale 60: 520/1000 cells, 1411s
+17:16:59 scale 60: 540/1000 cells, 1489s
+17:17:59 scale 60: 560/1000 cells, 1549s
+17:18:53 scale 60: 580/1000 cells, 1603s
+17:19:49 scale 60: 600/1000 cells, 1659s
+17:20:49 scale 60: 620/1000 cells, 1719s
+17:21:42 scale 60: 640/1000 cells, 1772s
+17:22:39 scale 60: 660/1000 cells, 1829s
+17:23:30 scale 60: 680/1000 cells, 1880s
+17:24:24 scale 60: 700/1000 cells, 1934s
+17:25:20 scale 60: 720/1000 cells, 1990s
+17:26:12 scale 60: 740/1000 cells, 2042s
+17:27:07 scale 60: 760/1000 cells, 2097s
+17:28:02 scale 60: 780/1000 cells, 2152s
+17:28:59 scale 60: 800/1000 cells, 2209s
+17:29:54 scale 60: 820/1000 cells, 2264s
+17:30:55 scale 60: 840/1000 cells, 2324s
+17:31:54 scale 60: 860/1000 cells, 2384s
+17:32:53 scale 60: 880/1000 cells, 2443s
+17:33:53 scale 60: 900/1000 cells, 2503s
+17:34:54 scale 60: 920/1000 cells, 2564s
+17:35:54 scale 60: 940/1000 cells, 2624s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+17:36:56 scale 60: 960/1000 cells, 2686s
+17:38:00 scale 60: 980/1000 cells, 2750s
+17:39:06 scale 60: 1000/1000 cells, 2816s
+17:39:06 scale 60 done in 2816s (total 2816s)
+17:40:09 scale 70: 20/1000 cells, 63s
+17:41:04 scale 70: 40/1000 cells, 118s
+17:41:56 scale 70: 60/1000 cells, 170s
+17:42:47 scale 70: 80/1000 cells, 221s
+17:43:44 scale 70: 100/1000 cells, 278s
+17:44:37 scale 70: 120/1000 cells, 331s
+17:45:27 scale 70: 140/1000 cells, 381s
+17:46:26 scale 70: 160/1000 cells, 439s
+17:47:26 scale 70: 180/1000 cells, 500s
+17:48:21 scale 70: 200/1000 cells, 555s
+17:49:12 scale 70: 220/1000 cells, 605s
+17:50:07 scale 70: 240/1000 cells, 661s
+17:51:01 scale 70: 260/1000 cells, 715s
+17:51:55 scale 70: 280/1000 cells, 769s
+17:52:51 scale 70: 300/1000 cells, 824s
+17:53:42 scale 70: 320/1000 cells, 876s
+17:54:39 scale 70: 340/1000 cells, 932s
+17:55:46 scale 70: 360/1000 cells, 1000s
+17:56:41 scale 70: 380/1000 cells, 1055s
+17:57:35 scale 70: 400/1000 cells, 1109s
+17:58:36 scale 70: 420/1000 cells, 1169s
+17:59:34 scale 70: 440/1000 cells, 1228s
+18:00:34 scale 70: 460/1000 cells, 1288s
+18:01:32 scale 70: 480/1000 cells, 1345s
+18:02:24 scale 70: 500/1000 cells, 1397s
+18:03:21 scale 70: 520/1000 cells, 1455s
+18:04:19 scale 70: 540/1000 cells, 1512s
+18:05:13 scale 70: 560/1000 cells, 1567s
+18:06:08 scale 70: 580/1000 cells, 1622s
+18:07:05 scale 70: 600/1000 cells, 1678s
+18:08:01 scale 70: 620/1000 cells, 1735s
+18:08:52 scale 70: 640/1000 cells, 1786s
+18:09:46 scale 70: 660/1000 cells, 1840s
+18:10:41 scale 70: 680/1000 cells, 1894s
+18:11:33 scale 70: 700/1000 cells, 1947s
+18:12:23 scale 70: 720/1000 cells, 1997s
+18:13:15 scale 70: 740/1000 cells, 2049s
+18:14:09 scale 70: 760/1000 cells, 2103s
+18:14:58 scale 70: 780/1000 cells, 2152s
+18:15:50 scale 70: 800/1000 cells, 2204s
+18:16:43 scale 70: 820/1000 cells, 2257s
+18:17:37 scale 70: 840/1000 cells, 2311s
+18:18:25 scale 70: 860/1000 cells, 2359s
+18:19:16 scale 70: 880/1000 cells, 2410s
+18:20:12 scale 70: 900/1000 cells, 2465s
+18:21:02 scale 70: 920/1000 cells, 2516s
+18:21:53 scale 70: 940/1000 cells, 2566s
+18:22:46 scale 70: 960/1000 cells, 2620s
+18:23:37 scale 70: 980/1000 cells, 2671s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:24:28 scale 70: 1000/1000 cells, 2721s
+18:24:28 scale 70 done in 2722s (total 5538s)
+18:25:25 scale 80: 20/1000 cells, 57s
+18:26:18 scale 80: 40/1000 cells, 110s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:27:13 scale 80: 60/1000 cells, 165s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:28:08 scale 80: 80/1000 cells, 220s
+18:29:00 scale 80: 100/1000 cells, 273s
+18:29:56 scale 80: 120/1000 cells, 328s
+18:30:53 scale 80: 140/1000 cells, 385s
+18:31:46 scale 80: 160/1000 cells, 438s
+18:32:44 scale 80: 180/1000 cells, 496s
+18:33:43 scale 80: 200/1000 cells, 555s
+18:34:33 scale 80: 220/1000 cells, 605s
+18:35:29 scale 80: 240/1000 cells, 661s
+18:36:27 scale 80: 260/1000 cells, 719s
+18:37:19 scale 80: 280/1000 cells, 771s
+18:38:17 scale 80: 300/1000 cells, 829s
+18:39:14 scale 80: 320/1000 cells, 886s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+18:40:10 scale 80: 340/1000 cells, 942s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:41:03 scale 80: 360/1000 cells, 995s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:42:00 scale 80: 380/1000 cells, 1052s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:42:58 scale 80: 400/1000 cells, 1110s
+18:43:49 scale 80: 420/1000 cells, 1161s
+18:44:46 scale 80: 440/1000 cells, 1218s
+18:45:41 scale 80: 460/1000 cells, 1273s
+18:46:31 scale 80: 480/1000 cells, 1323s
+18:47:27 scale 80: 500/1000 cells, 1379s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:48:24 scale 80: 520/1000 cells, 1436s
+18:49:14 scale 80: 540/1000 cells, 1486s
+18:50:11 scale 80: 560/1000 cells, 1543s
+18:51:06 scale 80: 580/1000 cells, 1598s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:51:58 scale 80: 600/1000 cells, 1650s
+18:52:54 scale 80: 620/1000 cells, 1706s
+18:53:46 scale 80: 640/1000 cells, 1758s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+18:54:41 scale 80: 660/1000 cells, 1813s
+18:55:38 scale 80: 680/1000 cells, 1870s
+18:56:35 scale 80: 700/1000 cells, 1927s
+18:57:26 scale 80: 720/1000 cells, 1978s
+18:58:22 scale 80: 740/1000 cells, 2034s
+18:59:15 scale 80: 760/1000 cells, 2087s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+19:00:08 scale 80: 780/1000 cells, 2140s
+19:01:06 scale 80: 800/1000 cells, 2198s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+19:01:55 scale 80: 820/1000 cells, 2247s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+19:02:51 scale 80: 840/1000 cells, 2303s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+19:03:47 scale 80: 860/1000 cells, 2359s
+19:04:41 scale 80: 880/1000 cells, 2413s
+19:05:35 scale 80: 900/1000 cells, 2467s
+19:06:30 scale 80: 920/1000 cells, 2522s
+19:07:23 scale 80: 940/1000 cells, 2575s
+19:08:17 scale 80: 960/1000 cells, 2629s
+19:09:11 scale 80: 980/1000 cells, 2683s
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:375: RuntimeWarning: invalid value encountered in subtract
+  a = a - a.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:386: RuntimeWarning: invalid value encountered in subtract
+  b = b - b.mean(axis=1, keepdims=True)
+/Users/caswell/Projects/fieldshuffle-py/src/fieldshuffle/fast.py:396: RuntimeWarning: invalid value encountered in subtract
+  d = lambda arr: arr[m_i, ext] - arr[m_i, rad]  # noqa: E731
+19:10:03 scale 80: 1000/1000 cells, 2735s
+19:10:03 scale 80 done in 2735s (total 8273s)
+19:10:04 analysis written
