@@ -6,3 +6,4 @@ __pycache__/
 .hypothesis/
 results/*.npz
 results/n1000/*.npz
+*.egg-info/

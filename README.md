@@ -6,6 +6,23 @@ Python port of the MATLAB "field shuffle" grid-cell analysis (Barry & Burgess 20
 script).  See `SPEC.md` (contract), `DEVIATIONS.md` (every deviation / uncertainty),
 `notes/phase1_equivalence.md`, `notes/phase2_numbers.md` (numbers).
 
+## Status
+A Python port of the original MATLAB analysis, checked against it on synthetic and reference
+data. The two agree closely, but they are not bit-identical everywhere: the known differences and
+uncertainties are listed in `DEVIATIONS.md`, and the comparison numbers are in `notes/`. Please
+report problems through GitHub Issues.
+
+## The paper
+Barry C, Burgess N (2017). To be a grid cell: shuffling procedures for determining "gridness".
+bioRxiv. https://doi.org/10.1101/230250
+
+If you use this code, please cite the paper above and link to this repository.
+
+## Original MATLAB code
+The MATLAB code that this port reproduces is included, unchanged, in `matlab_ref/`
+(from Barry-lab/Universal_Matlab @ 7c256ae). `matlab_ref/fs_masterAnalysis.m` is the entry point;
+the table at the end of this README maps each MATLAB function to its Python counterpart.
+
 ## What the field shuffle does
 A grid cell is tested against two nulls: a *temporal* shuffle (spikes rotated in time) and a
 *field* shuffle.  The field shuffle segments the smoothed rate map into fields (watershed of
@@ -66,3 +83,6 @@ field-shuffle reflection, Brandon absolute-coordinate polar angles) are kept by 
 flags; the fast backend uses FFT with a direct-arithmetic fallback for ill-conditioned maps and
 is only equal to the faithful one up to the conditioning of the (discrete, tie-prone) gridness
 pipeline - see `notes/phase2_numbers.md`.
+
+## Licence
+MIT; see `LICENSE`.
