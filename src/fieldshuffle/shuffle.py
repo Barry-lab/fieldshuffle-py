@@ -248,20 +248,21 @@ class ShufflePlan:
     * ``r`` ranks (``np.unique`` inverse) so that ordering by (r, theta) is one stable
       argsort of ``rank*8 + theta`` (theta in [0, 2pi) < 8; distinct bins at equal r differ
       in angle by >> 1e-12, so this equals the lexicographic sort);
-    * per-field static-filtered member arrays and their ``r`` ranks (draw-independent, so
-      computed once here instead of in every shuffle);
-    * round-robin via per-field pointers + one ``taken`` mask (python-list inner loop);
-    * lazy placement order: a field only ever consumes the first few positions of its
-      (r, theta) order around its new centre, and that order is rank-major (``r`` rank * 8
-      dominates theta < 2pi < 8).  So the order is built shell by shell: the offsets are
-      pre-sorted by ``r`` rank, a prefix of COMPLETE shells is mapped to in-grid bins, keyed
-      with exactly the same expressions on the same table entries and argsorted; further
-      shells are appended only if the field's pointer runs past the end.  This is the exact
-      prefix of the full order, so the result is bit-identical (tested against the
-      reference) at a fraction of the sorting cost.
+    * per-field static-filtered member arrays, concatenated over fields so that the within-field
+      order of ALL fields is one ``lexsort`` per shuffle, and the round-robin visiting order
+      (column-major read of the field x rank matrix) is one more ``lexsort``;
+    * lazy placement order, built for all new centres at once: a field only ever consumes the
+      first few positions of its (r, theta) order around its new centre, and that order is
+      rank-major (``r`` rank * 8 dominates theta < 2pi < 8).  The offsets are pre-sorted by
+      ``r`` rank; the first complete shells are mapped to in-grid bins for every centre with one
+      (nField x m) key matrix and one row-wise argsort, and a field's row is extended by further
+      complete shells only if its pointer runs past the end.  Keys are the same expressions on the
+      same table entries as the full sort, so the result is bit-identical;
+    * round-robin via per-field pointers + one ``taken`` mask (python-list inner loop).
     """
 
-    PREFIX = (4, 64)  # initial placement-order prefix: shells covering PREFIX[0]*n_members+PREFIX[1] offsets
+    #: initial length of the lazily built placement order: ``a * mean field size + b`` offsets
+    PREFIX = (2, 64)
 
     def __init__(self, shape, fields, static_bin, fix_reflection=False):
         self.shape = (int(shape[0]), int(shape[1]))
@@ -289,6 +290,15 @@ class ShufflePlan:
             r = f.r[keep]
             rk = np.unique(r, return_inverse=True)[1].reshape(-1).astype(float) * 8.0 if r.size else r
             self.members.append((f.other[keep], f.theta[keep], r, rk))
+        # all members of all fields concatenated (draw-independent), so that the within-field
+        # ordering of every field is one lexsort per shuffle instead of one argsort per field
+        self._cnt = np.array([m[0].size for m in self.members], dtype=np.int64)
+        self._m_fid = np.repeat(np.arange(self.n_field), self._cnt)
+        cat = lambda a, dt: np.concatenate(a) if a else np.zeros(0, dtype=dt)
+        self._m_other = cat([m[0] for m in self.members], np.int64)
+        self._m_theta = cat([m[1] for m in self.members], float)
+        self._m_rk = cat([m[3] for m in self.members], float)
+        self._peaks = np.array([f.peak for f in self.fields], dtype=np.int64)
         # offsets of the (2ny-1, 2nx-1) table sorted by r rank (stable), with shell ends
         rr = self.rrank.ravel()
         self._off = np.argsort(rr, kind="stable")
@@ -314,6 +324,27 @@ class ShufflePlan:
         lin = (bj[ok] * ny + bi[ok])[np.argsort(key, kind="stable")]
         return lin[~taken[lin]].tolist()
 
+    def _rows_first(self, ci, cj, o2, m, taken):
+        """:meth:`_ring_order` for ALL new centres at once over the first ``m`` sorted offsets
+        (complete shells): one (nField, m) key matrix and one row-wise argsort.  Out-of-grid
+        offsets get key ``inf`` and sort last; the keys of in-grid offsets are the very same
+        float expressions as in :meth:`_ring_order`.  Returns a list of python lists."""
+        ny, nx = self.shape
+        bi = ci[:, None] + self._off_di[None, :m]
+        bj = cj[:, None] + self._off_dj[None, :m]
+        ok = (bi >= 0) & (bi < ny) & (bj >= 0) & (bj < nx)
+        key = self._rr_s[None, :m] + np.mod(self._th_s[None, :m] + o2[:, None], TWO_PI)
+        key = np.where(ok, key, np.inf)
+        order = np.argsort(key, axis=1, kind="stable")
+        lin = np.take_along_axis(np.where(ok, bj * ny + bi, 0), order, axis=1)
+        keep = np.take_along_axis(ok, order, axis=1) & ~taken[lin]
+        flat = lin[keep].tolist()
+        out, a = [], 0
+        for c in keep.sum(1).tolist():
+            out.append(flat[a : a + c])
+            a += c
+        return out
+
     def _shell_cut(self, m):
         """smallest complete-shell boundary >= m (number of sorted offsets)"""
         j = np.searchsorted(self._shell_end, m, "left")
@@ -332,66 +363,64 @@ class ShufflePlan:
         fp = np.asarray(draws.field_perm)
         if sorted(fp.tolist()) != list(range(nf)):
             raise ValueError("field_perm is not a permutation")
-        proc = [None] * nf
-        pm = [None] * nf
-        for i in range(nf):
-            proc[fp[i]] = self.fields[i]
-            pm[fp[i]] = self.members[i]
         centres = self.bin2mv[np.asarray(draws.centre_perm)][:nf]
-        shuf[centres] = [f.peak for f in proc]
+        proc_peaks = np.empty(nf, dtype=np.int64)
+        proc_peaks[fp] = self._peaks  # original field i is processed at position fp[i]
+        shuf[centres] = proc_peaks
         shuf[self.static_bin] = self.static_bin
         o1 = np.asarray(draws.orient1)
         o2 = np.asarray(draws.orient2)
         taken = np.zeros(n_all, dtype=bool)
         taken[centres] = True
         taken[self.static_bin] = True
-        seqs, rows, mcut = [], [], []
-        ci, cj = (centres % ny).tolist(), (centres // ny).tolist()
+        # within-field order of every field's members: by (field, r rank*8 + theta), stable
+        kid = fp[self._m_fid]
+        key = self._m_rk + np.mod(self._m_theta + o1[kid], TWO_PI)
+        order = np.lexsort((key, kid))
+        nper_a = np.empty(nf, dtype=np.int64)
+        nper_a[fp] = self._cnt
+        if order.size == 0:
+            return shuf
+        seq_src = self._m_other[order]
+        seq_k = kid[order]
+        # round robin: column-major read of the (nField x maxBins) matrix = sort by (column, field)
+        starts = np.cumsum(nper_a) - nper_a
+        col = np.arange(order.size) - starts[seq_k]
+        rr = np.lexsort((seq_k, col))
+        steps_k = seq_k[rr].tolist()
+        steps_src = seq_src[rr].tolist()
+        ci, cj = centres % ny, centres // ny
         n_off = int(self._off.size)
-        for k in range(nf):
-            other, th, r, rk = pm[k]
-            if other.size:
-                theta = np.mod(th + o1[k], TWO_PI)
-                # same (r, theta) lexicographic order as the reference lexsort
-                seqs.append(other[np.argsort(rk + theta, kind="stable")].tolist())
-            else:
-                seqs.append([])
-            m = self._shell_cut(min(n_off, self.PREFIX[0] * len(seqs[-1]) + self.PREFIX[1]))
-            rows.append(self._ring_order(ci[k], cj[k], o2[k], 0, m, taken))
-            mcut.append(m)
+        m = self._shell_cut(min(n_off, self.PREFIX[0] * int(nper_a.mean()) + self.PREFIX[1]))
+        rows = self._rows_first(ci, cj, o2, m, taken)
+        mcut = [m] * nf
         taken_l = bytearray(taken.tobytes())
         taken_v = np.frombuffer(taken_l, dtype=bool)  # live view of taken_l for lazy extensions
         ptr = [0] * nf
-        nper = [len(s) for s in seqs]
-        lens = [len(r) for r in rows]
         shuf_l = shuf.tolist()
-        # fields still placing bins in column `col` (ascending k, as in the reference loop)
-        active = [k for k in range(nf) if nper[k] > 0]
-        drops = sorted(set(nper))
-        di = 0
-        for col in range(max(nper)):
-            while di < len(drops) and drops[di] <= col:
-                active = [k for k in active if nper[k] > col]
-                di += 1
-            for k in active:
-                row = rows[k]
-                p = ptr[k]
-                ln = lens[k]
-                while p < ln and taken_l[row[p]]:
+        for k, src in zip(steps_k, steps_src):
+            row = rows[k]
+            p = ptr[k]
+            try:
+                while taken_l[row[p]]:
                     p += 1
-                while p >= ln and mcut[k] < n_off:  # extend by the next complete shells
-                    m = self._shell_cut(min(n_off, 2 * mcut[k]))
-                    row.extend(self._ring_order(ci[k], cj[k], o2[k], mcut[k], m, taken_v))  # taken bins would be skipped anyway
-                    mcut[k] = m
-                    ln = lens[k] = len(row)
+            except IndexError:  # ran past the prefix: extend by the next complete shells
+                while True:
+                    ln = len(row)
                     while p < ln and taken_l[row[p]]:
                         p += 1
-                if p >= ln:
-                    raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
-                nxt = row[p]
-                taken_l[nxt] = 1
-                ptr[k] = p + 1
-                shuf_l[nxt] = seqs[k][col]
+                    if p < ln:
+                        break
+                    if mcut[k] >= n_off:
+                        raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
+                    m1 = self._shell_cut(min(n_off, 2 * mcut[k]))
+                    # taken bins would be skipped anyway
+                    row.extend(self._ring_order(int(ci[k]), int(cj[k]), o2[k], mcut[k], m1, taken_v))
+                    mcut[k] = m1
+            nxt = row[p]
+            taken_l[nxt] = 1
+            ptr[k] = p + 1
+            shuf_l[nxt] = src
         return np.array(shuf_l, dtype=np.int64)
 
 
