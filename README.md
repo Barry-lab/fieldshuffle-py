@@ -1,75 +1,111 @@
-# fieldshuffle-py
+# gridscore
 
-Python port of the MATLAB "field shuffle" grid-cell analysis (Barry & Burgess 2017, bioRxiv
-10.1101/230250; Barry-lab/Universal_Matlab @ 7c256ae).  Only `numpy` and `scipy` are required
-(`scikit-image` is optional, used by a few cross-check tests; `matplotlib` only for the figure
-script).  See `SPEC.md` (contract), `DEVIATIONS.md` (every deviation / uncertainty),
-`notes/phase1_equivalence.md`, `notes/phase2_numbers.md` (numbers).
+Grid-cell scores in one place: the spatial autocorrelogram, **every gridness definition the Barry
+lab uses behind one function**, and the two shuffle tests of Barry & Burgess (2017), the field
+shuffle and the time-shift shuffle. Only `numpy` and `scipy` are required.
 
-## Status
-A Python port of the original MATLAB analysis, checked against it on synthetic and reference
-data. The two agree closely, but they are not bit-identical everywhere: the known differences and
-uncertainties are listed in `DEVIATIONS.md`, and the comparison numbers are in `notes/`. Please
-report problems through GitHub Issues.
+This package started as `fieldshuffle-py`, the Python port of the MATLAB field-shuffle analysis
+of the paper below, and was renamed `gridscore` when the lab's other gridness implementations were
+merged into it. `import fieldshuffle` still works (it is an alias of `gridscore`), and the old
+GitHub URL redirects here.
 
 ## The paper
 Barry C, Burgess N (2017). To be a grid cell: shuffling procedures for determining "gridness".
 bioRxiv. https://doi.org/10.1101/230250
 
-If you use this code, please cite the paper above and link to this repository.
+If you use the field shuffle, please cite the paper above and link to this repository.
 
-## Original MATLAB code
-The MATLAB code that this port reproduces is included, unchanged, in `matlab_ref/`
-(from Barry-lab/Universal_Matlab @ 7c256ae). `matlab_ref/fs_masterAnalysis.m` is the entry point;
-the table at the end of this README maps each MATLAB function to its Python counterpart.
+## Install
 
-## What the field shuffle does
-A grid cell is tested against two nulls: a *temporal* shuffle (spikes rotated in time) and a
-*field* shuffle.  The field shuffle segments the smoothed rate map into fields (watershed of
-the sigma=3 bins map, ridges re-assigned to the most similar neighbour), moves every field
-peak to a random free bin and re-places the remaining bins of each field, nearest-to-peak first
-and round-robin over fields, around the new centre - preserving each field's shape, the
-dwell/unvisited pattern and the spike counts.  Gridness (standard / expanding, each with and
-without Brandon's ellipse correction) of the real map is compared with the 95th percentile of
-100 shuffles of each kind.
+    pip install "gridscore @ git+https://github.com/Barry-lab/fieldshuffle-py"
 
-## Install / test
-    pip install -e .[test]           # numpy, scipy (+ pytest, xdist, hypothesis, scikit-image for tests)
-    export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
-    python -m pytest -q -n 2         # everything (needs refdata/ for the `ref` tests)
-    python -m pytest -q -n 2 -m "not ref and not slow"
+or, for development, `pip install -e .[test]` in a clone. Python >= 3.9. Exact reproduction of
+the stored MATLAB Brandon-corrected values needs scipy >= 1.16 (see "Validation").
 
-## API
-    from fieldshuffle.master import master_analysis
-    res = master_analysis(xy, spk_pos, bin_size, n_shuf=100, window=(minx, maxx, miny, maxy),
-                          rng=0, backend='fast', legacy_peaks=False, n_jobs=1,
-                          gridness_types=('std', 'brandon', 'exp', 'brandon_exp'))
+## Gridness: one entry point
+
+    import gridscore
+    sac = gridscore.autocorrelogram(rate_map)          # MATLAB xPearson; NaN = unvisited bin
+    g = gridscore.gridness(sac)                         # "standard" (the lab default)
+    g = gridscore.gridness(rate_map, method="expanding", input="ratemap")
+    gs = gridscore.gridness(stack_of_sacs, method="brandon")   # 3-D input -> array, batched
+
+| `method` | definition |
+|---|---|
+| `"standard"` (default) | Sargolini-style gridness of `fs_fastGridness.m` (Barry & Burgess 2017): disc out to the edge of the six central fields, centre removed. The literature threshold 0.3 refers to this kind of score. |
+| `"expanding"` | `fs_fastGridness.m` expanding gridness (Langston et al. 2011): max over growing annuli starting at the first minimum of the radial profile. |
+| `"brandon"`, `"brandon_expanding"` | the two above after Brandon et al.'s (2011) ellipse correction (`brandonRegEcc.m`). |
+| `"multigridness"`, `"multigridness_expanding"` | `multiGridness.m` (Killian-style peaks, continuous radius; expanding inner radius = half the mean peak distance). Moved here from the lab's general library. |
+| `"max_over_radii"` | max over outer radii R (every `step`=2 bins) of the annulus [r0, R] gridness; fast batched numpy (~0.4 ms per 50x50 map). Close to `"expanding"`. |
+
+Standard and expanding-type scores differ systematically: expanding-type scores are higher, also
+on noise and place-cell maps. A fixed threshold such as 0.3 is only meaningful for `"standard"`;
+for any method, compare a cell with a shuffle null scored with the same method.
+
+Options: `input="sac"|"ratemap"`; `backend="auto"|"faithful"|"fast"` for the four fs methods
+(`faithful` = literal MATLAB port, one map at a time; `fast` = batched FFT version, equal to
+~1e-12 for standard/expanding, while Brandon scores can move on a few maps because the ellipse fit
+makes discrete choices; `auto` = faithful for one map, fast for a stack); `legacy_peaks=True`
+reproduces the peak rule from before the 2017 fix; `step` for `"max_over_radii"`.
+
+## Shuffles
+
+**Both shuffles, as in the paper** (time-shift and field shuffle of one cell, gridness of the real
+map and the 95th percentile of each null):
+
+    res = gridscore.master_analysis(xy, spk_pos, bin_size, n_shuf=100,
+                                    window=(minx, maxx, miny, maxy), rng=0, backend="fast")
     res.grid           # (4,)   [std, brandon_std, exp, brandon_exp] of the real map
     res.p_val          # (4, 2) 95th percentile of [time, field] shuffles ("pVal", not a p value)
     res.grid_frm_shuff # (4, 2, n_shuf)
-`spk_pos` are **1-based** pos-sample indices (as in MATLAB).  `backend='faithful'` is the literal
-transliteration (oracle); `'fast'` is batched (FFT smoothing/autocorrelation, cached rotation
-operators, per-ring statistics) and deterministic for any `n_jobs` (<= 3).
 
-Campaign / generic data (no spikes): `fieldshuffle.campaign.FieldShuffler(occ_raw, num,
-seg_sigma_bins=3.0, order='C'|'F', on_error='identity'|'raise')`; `.indices(rng, n)` returns
-`(n, ny*nx)` source indices (`occ.ravel(order)[idx]`, `num.ravel(order)[idx]`); static (unvisited)
-bins never move; `.n_fields`, `.n_errors`.
+`spk_pos` are **1-based** position-sample indices (as in MATLAB). `backend="faithful"` is the
+literal transliteration (oracle), `"fast"` the batched version, deterministic for any `n_jobs`.
 
-Other entry points: `fieldshuffle.fast.{make_smooth_ratemap_batch, xpearson_auto_batch,
-fast_gridness_batch, brandon_gridness_batch, gridness4_batch}`, `fieldshuffle.shuffle.{ShufflePlan,
-shuf_fields_batch, shuf_fields_reference}`, `fieldshuffle.parallel.run_cells`,
-`fieldshuffle.synth.run_synthetic`, `scripts/run_synthetic.py`, `bench/bench.py`.
+**Field shuffle on arrays** (no spikes needed, e.g. imaging or model units):
+`gridscore.FieldShuffler(occ_raw, num, seg_sigma_bins=3.0, order="C"|"F", on_error="identity"|"raise")`;
+`.indices(rng, n)` returns `(n, ny*nx)` source indices (`occ.ravel(order)[idx]`,
+`num.ravel(order)[idx]`); unvisited bins never move; `.n_fields`, `.n_errors`.
 
-## MATLAB -> Python
+**Time-shift shuffles**: `gridscore.time_shift_spikes` (the paper's spike-train rotation,
+MATLAB-faithful), and for activity matrices recorded in several streams/sessions
+`gridscore.shift_index`, `gridscore.shift_shuffle` and `gridscore.ShiftShuffler` (circular shift
+of each unit's activity relative to position, within each stream, by at least `min_shift`
+samples; `ShiftShuffler` goes straight to rate-map numerators).
+
+Lower-level entry points: `gridscore.fast.{make_smooth_ratemap_batch, xpearson_auto_batch,
+fast_gridness_batch, brandon_gridness_batch, gridness4_batch}`, `gridscore.fs_gridness`
+(faithful fs_fastGridness / Brandon port), `gridscore.maxradii`, `gridscore.multigridness`,
+`gridscore.timeshift`, `gridscore.shuffle.{ShufflePlan, shuf_fields_batch, shuf_fields_reference}`,
+`gridscore.parallel.run_cells`, `gridscore.synth.run_synthetic`, `scripts/run_synthetic.py`,
+`bench/bench.py`.
+
+## Validation
+- `tests/data/matlab_firstcell_derived.npz` holds what the MATLAB analysis stored for the paper's
+  example cell (the 201 rate maps it scored, their gridness and pVal; no raw data). The package
+  reproduces all 201 x 4 gridness values to < 1e-10 and the pVal; this runs in the normal test
+  suite. With scipy < 1.16 one Brandon value differs by 0.054 (a discrete choice in the ellipse
+  fit flips); standard and expanding are unaffected.
+- `tests/data/golden_synthetic.npz`: the outputs of every gridness implementation the lab used
+  before they were merged here, on 78 synthetic maps; each method reproduces its original
+  (`tests/test_api.py`, `test_multigridness.py`, `test_maxradii.py`).
+- Tests marked `ref` need the raw example-cell data in `refdata/` (not distributed).
+
+Test: `pip install -e .[test]`, then `python -m pytest -q` (or one file at a time).
+
+## Original MATLAB code
+The MATLAB code of the field-shuffle analysis is included, unchanged, in `matlab_ref/`
+(from Barry-lab/Universal_Matlab @ 7c256ae). `matlab_ref/fs_masterAnalysis.m` is the entry point.
+
 | MATLAB | Python |
 |---|---|
-| `fs_masterAnalysis` | `master.master_analysis` |
-| `fs_fastGridness` | `gridness.fast_gridness` (faithful), `fast.fast_gridness_batch` |
-| `brandonRegEcc`, `regularise_eliptic_grid` | `gridness.brandon_reg_ecc`, `gridness.regularise_eliptic_grid` |
+| `fs_masterAnalysis` | `master_analysis` |
+| `fs_fastGridness` | `gridness(method="standard"/"expanding")`; `fs_gridness.fast_gridness` (faithful), `fast.fast_gridness_batch` |
+| `brandonRegEcc`, `regularise_eliptic_grid` | `gridness(method="brandon"/...)`; `fs_gridness.brandon_reg_ecc`, `fs_gridness.regularise_eliptic_grid` |
+| `multiGridness` | `gridness(method="multigridness"/...)`; `multigridness.multigridness` |
 | `fs_fixWatershed`, `fs_binMembLoc` | `fields.fix_watershed`, `fields.bin_memb_loc` (`fields.segment_fields`) |
 | `fs_shufFields` | `shuffle.shuf_fields_reference` (literal), `shuffle.ShufflePlan` (fast, bit-identical) |
-| `xPearson` | `sac.xpearson`, `fast.xpearson_auto_batch` |
+| `xPearson` | `autocorrelogram`; `sac.xpearson`, `fast.xpearson_auto_batch` |
 | `make_smooth_ratemap` | `smoothing.make_smooth_ratemap`, `fast.make_smooth_ratemap_batch` |
 | `bin_data`, `histnd` | `binning.bin_position / bin_dwell / bin_spikes`, `binning.histnd` |
 | `imregionalmax/min`, `bwlabel`, `imrotate`, `interp2`, `watershed` | `imgproc.*` (scipy only) |
@@ -82,7 +118,9 @@ error cases return NaN or raise `FieldShuffleError`; MATLAB bugs (time-shuffle `
 field-shuffle reflection, Brandon absolute-coordinate polar angles) are kept by default behind
 flags; the fast backend uses FFT with a direct-arithmetic fallback for ill-conditioned maps and
 is only equal to the faithful one up to the conditioning of the (discrete, tie-prone) gridness
-pipeline - see `notes/phase2_numbers.md`.
+pipeline - see `notes/phase2_numbers.md`. A Python port of the original MATLAB analysis, checked
+against it on synthetic and reference data; not bit-identical everywhere. Please report problems
+through GitHub Issues.
 
 ## Licence
 MIT; see `LICENSE`.
