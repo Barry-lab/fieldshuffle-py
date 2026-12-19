@@ -8,6 +8,10 @@ from pathlib import Path  # noqa: E402
 import pytest  # noqa: E402
 
 REFDATA = Path(__file__).resolve().parents[1] / "refdata"
+# Small derived file committed with the repo: the 201 rate maps of the paper's example cell (real map +
+# 100 time-shuffled + 100 field-shuffled, as stored by MATLAB) and the MATLAB gridness / pVal values.
+# No raw recording data. Lets the MATLAB-equivalence tests run without refdata/.
+MATLAB_DERIVED = Path(__file__).resolve().parent / "data" / "matlab_firstcell_derived.npz"
 
 
 def pytest_collection_modifyitems(config, items):
@@ -52,10 +56,24 @@ def first_cell():
 
 
 @pytest.fixture(scope="session")
-def first_cell_sacs(first_cell):
+def matlab_derived():
+    """MATLAB outputs for the example cell (no raw data): maps, stored gridness (4, 201), pVal."""
+    import numpy as np
+
+    z = np.load(MATLAB_DERIVED)
+    maps = [z["maps"][i] for i in range(z["maps"].shape[0])]
+    stored = np.zeros((4, 201))
+    stored[:, 0] = z["grid"]
+    stored[:, 1:101] = z["grid_frm_shuff"][:, 0, :]
+    stored[:, 101:] = z["grid_frm_shuff"][:, 1, :]
+    return dict(maps=maps, stored=stored, p_val=z["p_val"], grid=z["grid"], grid_frm_shuff=z["grid_frm_shuff"])
+
+
+@pytest.fixture(scope="session")
+def first_cell_sacs(matlab_derived):
     from gridscore.sac import xpearson
 
-    return [xpearson(x) for x in first_cell["maps"]]
+    return [xpearson(x) for x in matlab_derived["maps"]]
 
 
 @pytest.fixture(scope="session")

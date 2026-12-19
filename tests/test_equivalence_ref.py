@@ -1,4 +1,7 @@
-"""Test-plan item 2: equivalence with MATLAB outputs stored in firstCellFig1.mat."""
+"""Test-plan item 2: equivalence with MATLAB outputs stored in firstCellFig1.mat.
+
+Tests marked `ref` need the raw example-cell data in refdata/ (not distributed). The others use
+tests/data/matlab_firstcell_derived.npz (the stored rate maps and MATLAB gridness values only)."""
 import numpy as np
 import pytest
 from scipy import stats
@@ -11,9 +14,8 @@ from gridscore.sac import xpearson
 from gridscore.shuffle import apply_shuffle, draw_shuffle, shuf_fields
 from gridscore.smoothing import make_smooth_ratemap
 
-pytestmark = pytest.mark.ref
 
-
+@pytest.mark.ref
 def test_2a_rm_reconstruction(first_cell, first_cell_rm):
     """Cluster id 1 of exactCut (tetrode id 2) reproduces allRm{1}; no other id does."""
     c = first_cell
@@ -33,19 +35,19 @@ def test_2a_rm_reconstruction(first_cell, first_cell_rm):
 
 
 @pytest.mark.parametrize("gtype,name", list(enumerate(["std", "brandon_std", "exp", "brandon_exp"])))
-def test_2b_gridness_of_stored_maps(first_cell, first_cell_g4_legacy, gtype, name):
+def test_2b_gridness_of_stored_maps(matlab_derived, first_cell_g4_legacy, gtype, name):
     """gridness4 (legacy peaks) of the 201 stored maps == stored grid / gridFrmShuff."""
     got = first_cell_g4_legacy[gtype]
-    want = first_cell["stored"][gtype]
+    want = matlab_derived["stored"][gtype]
     both_nan = np.isnan(got) & np.isnan(want)
     diff = np.where(both_nan, 0.0, np.abs(got - want))
     assert np.nanmax(diff) < 1e-10, f"{name}: max abs diff {np.nanmax(diff):.3g}"
     assert (np.isnan(got) == np.isnan(want)).all()
 
 
-def test_2b_pval_stored_consistent(first_cell):
+def test_2b_pval_stored_consistent(matlab_derived):
     """2d: pVal == hazen prctile of gridFrmShuff (exact)."""
-    c = first_cell
+    c = matlab_derived
     for k in range(4):
         for s in range(2):
             want = c["p_val"][k, s]
@@ -64,15 +66,16 @@ def test_2c_current_vs_legacy_peaks(first_cell_sacs, first_cell_g4_legacy):
     assert np.nanmax(np.abs(cur)) < 2.5
 
 
-def test_2d_pval_of_our_gridness(first_cell, first_cell_g4_legacy):
+def test_2d_pval_of_our_gridness(matlab_derived, first_cell_g4_legacy):
     """pVal recomputed from OUR gridness of the stored shuffled maps == stored pVal."""
     g = first_cell_g4_legacy
     for k in range(4):
         for s in range(2):
             ours = prctile(g[k, 1 + 100 * s : 101 + 100 * s], 95)
-            assert abs(ours - first_cell["p_val"][k, s]) < 1e-10
+            assert abs(ours - matlab_derived["p_val"][k, s]) < 1e-10
 
 
+@pytest.mark.ref
 @pytest.mark.slow
 def test_2e_statistical_shuffles(first_cell, first_cell_rm):
     """Our field/time shuffles of the reconstructed cell vs the 100 stored ones."""
@@ -110,17 +113,17 @@ def test_2e_statistical_shuffles(first_cell, first_cell_rm):
             assert ks > 0.01 and mw > 0.01, (name, gn, ks, mw)
 
 
-def test_fast_layer_vs_stored_matlab_gridness(first_cell, first_cell_sacs):
+def test_fast_layer_vs_stored_matlab_gridness(matlab_derived, first_cell_sacs):
     """Phase 2: the batched gridness (legacy peaks) reproduces the stored MATLAB values of
     all 201 maps, and the FFT autocorrelogram of the stored maps does too."""
     from gridscore.fast import gridness4_batch, xpearson_auto_batch
 
-    stored = first_cell["stored"].T
+    stored = matlab_derived["stored"].T
     got = gridness4_batch(np.stack(first_cell_sacs), legacy_peaks=True)[0]
     d = np.where(np.isnan(got) & np.isnan(stored), 0, np.abs(got - stored))
     print("fast gridness4_batch vs MATLAB stored: max abs diff per type", np.nanmax(d, axis=0))
     assert np.nanmax(d) < 1e-10
-    sf = xpearson_auto_batch(np.stack(first_cell["maps"]), "fft")
+    sf = xpearson_auto_batch(np.stack(matlab_derived["maps"]), "fft")
     got = gridness4_batch(sf, legacy_peaks=True)[0]
     d = np.where(np.isnan(got) & np.isnan(stored), 0, np.abs(got - stored))
     print("fft-SAC + fast gridness vs MATLAB stored: max abs diff per type", np.nanmax(d, axis=0))
