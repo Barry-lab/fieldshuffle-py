@@ -180,7 +180,7 @@ def xpearson_auto_batch(maps, method="fft", chunk=64, robust=True, tau=None, ret
     """Batched spatial autocorrelogram (``xPearson(rm)``) of maps (N, ny, nx).
 
     method='fft': rfft2 based, bin counts rounded to integers; 'direct': loop over the
-    faithful :func:`fieldshuffle.sac.xpearson`.
+    faithful :func:`gridscore.sac.xpearson`.
 
     FFT round-off (~1e-16 * max(map^2)) makes the Pearson coefficient meaningless at lags
     whose overlap region has (near) zero variance (error of the coefficient ~ eps*sum(map^2)/(n*variance)) (e.g. all-zero rate regions: direct

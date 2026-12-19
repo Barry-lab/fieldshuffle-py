@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.fields import Field, bin_memb_loc, segment_fields
-from fieldshuffle.shuffle import (
+from gridscore.fields import Field, bin_memb_loc, segment_fields
+from gridscore.shuffle import (
     FieldShuffleError,
     ShuffleDraws,
     apply_shuffle,

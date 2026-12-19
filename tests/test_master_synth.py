@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.master import (
+from gridscore.master import (
     identify_grid_cell,
     master_analysis,
     time_shuffle_spk_pos,
 )
-from fieldshuffle.synth import (
+from gridscore.synth import (
     gen_spike_train,
     make_path,
     n_fields,
@@ -81,7 +81,7 @@ def test_master_analysis_deterministic_and_layout():
     c = master_analysis(path, spk_pos, 2.0, 4, win, rng=12)
     assert not np.array_equal(a.grid_frm_shuff, c.grid_frm_shuff, equal_nan=True)
     # p_val is hazen 95th percentile of the shuffles
-    from fieldshuffle._util import prctile
+    from gridscore._util import prctile
 
     assert np.allclose(a.p_val[0], prctile(a.grid_frm_shuff[0], 95, axis=1), equal_nan=True)
 

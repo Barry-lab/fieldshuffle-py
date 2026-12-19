@@ -1,6 +1,6 @@
 import numpy as np
 
-from fieldshuffle.smoothing import fspecial_gaussian, imfilter_same_conv, make_smooth_ratemap
+from gridscore.smoothing import fspecial_gaussian, imfilter_same_conv, make_smooth_ratemap
 
 
 def brute_imfilter_conv(a, h):
@@ -105,7 +105,7 @@ def test_make_smooth_ratemap_constant_rate_gaus_edges():
 def test_make_smooth_ratemap_occupancy_cache_is_transparent():
     """the occupancy-dependent part is cached for the last occupancy map; results must equal a
     fresh computation bit for bit, also after the occupancy (or kernel) changes in between."""
-    from fieldshuffle import smoothing
+    from gridscore import smoothing
 
     rng = np.random.default_rng(5)
     occ_a = rng.integers(0, 6, (9, 11)).astype(float)

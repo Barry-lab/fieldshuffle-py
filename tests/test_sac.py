@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.sac import xpearson
+from gridscore.sac import xpearson
 
 
 def brute(a, dy, dx):

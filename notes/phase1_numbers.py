@@ -2,11 +2,11 @@
 import numpy as np
 import scipy.io as sio
 
-from fieldshuffle._util import prctile
-from fieldshuffle.binning import bin_dwell, bin_spikes
-from fieldshuffle.gridness import brandon_reg_ecc, gridness4
-from fieldshuffle.sac import xpearson
-from fieldshuffle.smoothing import make_smooth_ratemap
+from gridscore._util import prctile
+from gridscore.binning import bin_dwell, bin_spikes
+from gridscore.gridness import brandon_reg_ecc, gridness4
+from gridscore.sac import xpearson
+from gridscore.smoothing import make_smooth_ratemap
 
 m = sio.loadmat("refdata/firstCellFig1.mat", squeeze_me=True, struct_as_record=False)
 d = m["data"]
@@ -46,7 +46,7 @@ print("2d: pVal max abs diff stored-vs-hazen(stored shuffles):", max(abs(prctile
 print("    pVal from OUR gridness of stored maps max diff:", max(abs(prctile(leg[k, 1 + 100 * s : 101 + 100 * s], 95) - m["pVal"][k, s]) for k in range(4) for s in range(2)))
 # brandon complex m2 occurrence
 n_cx = 0
-import fieldshuffle.gridness as G
+import gridscore.gridness as G
 for s in sacs:
     try:
         brandon_reg_ecc(s, complex_scale="raise")

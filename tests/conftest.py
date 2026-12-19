@@ -53,7 +53,7 @@ def first_cell():
 
 @pytest.fixture(scope="session")
 def first_cell_sacs(first_cell):
-    from fieldshuffle.sac import xpearson
+    from gridscore.sac import xpearson
 
     return [xpearson(x) for x in first_cell["maps"]]
 
@@ -62,7 +62,7 @@ def first_cell_sacs(first_cell):
 def first_cell_g4_legacy(first_cell_sacs):
     import numpy as np
 
-    from fieldshuffle.gridness import gridness4
+    from gridscore.gridness import gridness4
 
     return np.array([gridness4(s, legacy_peaks=True) for s in first_cell_sacs]).T
 
@@ -70,8 +70,8 @@ def first_cell_g4_legacy(first_cell_sacs):
 @pytest.fixture(scope="session")
 def first_cell_rm(first_cell):
     """(bin_xy, bin_spk, rm) rebuilt from the raw DACQ data (cluster 1)."""
-    from fieldshuffle.binning import bin_dwell, bin_spikes
-    from fieldshuffle.smoothing import make_smooth_ratemap
+    from gridscore.binning import bin_dwell, bin_spikes
+    from gridscore.smoothing import make_smooth_ratemap
 
     c = first_cell
     bxy = bin_dwell(c["xy"], c["window"], c["bin_size"], 50.0)

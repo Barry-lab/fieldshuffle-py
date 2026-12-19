@@ -1,6 +1,6 @@
 import numpy as np
 
-from fieldshuffle.fields import bin_memb_loc, fix_watershed, segment_fields
+from gridscore.fields import bin_memb_loc, fix_watershed, segment_fields
 
 
 def test_fix_watershed_tie_goes_to_first_colmajor_neighbour():

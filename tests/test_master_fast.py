@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.master import master_analysis
-from fieldshuffle.synth import PK_RATE, T_STP, gen_spike_train, run_synthetic
+from gridscore.master import master_analysis
+from gridscore.synth import PK_RATE, T_STP, gen_spike_train, run_synthetic
 from test_master_synth import random_walk
 
 WIN = (0, 100, 0, 100)

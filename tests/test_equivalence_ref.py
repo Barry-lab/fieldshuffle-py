@@ -3,13 +3,13 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from fieldshuffle._util import prctile
-from fieldshuffle.binning import bin_dwell, bin_spikes
-from fieldshuffle.fields import segment_fields
-from fieldshuffle.gridness import gridness4
-from fieldshuffle.sac import xpearson
-from fieldshuffle.shuffle import apply_shuffle, draw_shuffle, shuf_fields
-from fieldshuffle.smoothing import make_smooth_ratemap
+from gridscore._util import prctile
+from gridscore.binning import bin_dwell, bin_spikes
+from gridscore.fields import segment_fields
+from gridscore.gridness import gridness4
+from gridscore.sac import xpearson
+from gridscore.shuffle import apply_shuffle, draw_shuffle, shuf_fields
+from gridscore.smoothing import make_smooth_ratemap
 
 pytestmark = pytest.mark.ref
 
@@ -76,7 +76,7 @@ def test_2d_pval_of_our_gridness(first_cell, first_cell_g4_legacy):
 @pytest.mark.slow
 def test_2e_statistical_shuffles(first_cell, first_cell_rm):
     """Our field/time shuffles of the reconstructed cell vs the 100 stored ones."""
-    from fieldshuffle.master import time_shuffle_spk_pos
+    from gridscore.master import time_shuffle_spk_pos
 
     c = first_cell
     bxy, bspk, rm0 = first_cell_rm
@@ -113,7 +113,7 @@ def test_2e_statistical_shuffles(first_cell, first_cell_rm):
 def test_fast_layer_vs_stored_matlab_gridness(first_cell, first_cell_sacs):
     """Phase 2: the batched gridness (legacy peaks) reproduces the stored MATLAB values of
     all 201 maps, and the FFT autocorrelogram of the stored maps does too."""
-    from fieldshuffle.fast import gridness4_batch, xpearson_auto_batch
+    from gridscore.fast import gridness4_batch, xpearson_auto_batch
 
     stored = first_cell["stored"].T
     got = gridness4_batch(np.stack(first_cell_sacs), legacy_peaks=True)[0]

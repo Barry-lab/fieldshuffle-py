@@ -3,11 +3,11 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from fieldshuffle.fields import segment_fields
-from fieldshuffle.master import master_analysis
-from fieldshuffle.sac import xpearson
-from fieldshuffle.shuffle import FieldShuffleError, apply_shuffle, draw_shuffle, shuf_fields, shuf_fields_batch
-from fieldshuffle.smoothing import make_smooth_ratemap
+from gridscore.fields import segment_fields
+from gridscore.master import master_analysis
+from gridscore.sac import xpearson
+from gridscore.shuffle import FieldShuffleError, apply_shuffle, draw_shuffle, shuf_fields, shuf_fields_batch
+from gridscore.smoothing import make_smooth_ratemap
 from test_shuffle import random_case
 
 
@@ -70,7 +70,7 @@ def test_no_spikes_maps_handled():
     s = shuf_fields(seg, rng=1)
     assert np.array_equal(apply_shuffle(spk, s), spk)  # shuffle of an all-zero map = identity
     rm = make_smooth_ratemap(pos, spk, 1.5, "gaus")[0]
-    from fieldshuffle.gridness import gridness4
+    from gridscore.gridness import gridness4
 
     g = gridness4(xpearson(rm))
     assert g.shape == (4,)  # no exception (values NaN / degenerate)

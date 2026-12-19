@@ -20,8 +20,8 @@ import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from fieldshuffle.synth import run_synthetic  # noqa: E402
-from fieldshuffle.synth_analysis import compare_with_stored  # noqa: E402
+from gridscore.synth import run_synthetic  # noqa: E402
+from gridscore.synth_analysis import compare_with_stored  # noqa: E402
 
 
 def load_stored():

@@ -21,8 +21,8 @@ def load():
 
 
 def test_smoke_recompute_small():
-    from fieldshuffle.synth import run_synthetic
-    from fieldshuffle.synth_analysis import wilson
+    from gridscore.synth import run_synthetic
+    from gridscore.synth_analysis import wilson
 
     rng = np.random.default_rng(0)
     from test_master_synth import random_walk
@@ -74,11 +74,11 @@ def test_real_gridness_replication(scale):
     import scipy.io as sio
     from scipy import stats
 
-    from fieldshuffle.binning import bin_dwell, bin_spikes
-    from fieldshuffle.gridness import fast_gridness
-    from fieldshuffle.sac import xpearson
-    from fieldshuffle.smoothing import make_smooth_ratemap
-    from fieldshuffle.synth import (PK_RATE, SG2GSC, T_STP, WINDOW_CM, gen_spike_train, load_pos_chunks, make_path, n_fields)
+    from gridscore.binning import bin_dwell, bin_spikes
+    from gridscore.gridness import fast_gridness
+    from gridscore.sac import xpearson
+    from gridscore.smoothing import make_smooth_ratemap
+    from gridscore.synth import (PK_RATE, SG2GSC, T_STP, WINDOW_CM, gen_spike_train, load_pos_chunks, make_path, n_fields)
 
     ref = Path(__file__).resolve().parents[1] / "refdata"
     chunks = load_pos_chunks(str(ref / "posChunks.mat"))

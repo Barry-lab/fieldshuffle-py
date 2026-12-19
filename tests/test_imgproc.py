@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fieldshuffle import imgproc as ip
-from fieldshuffle.imgproc import (
+from gridscore import imgproc as ip
+from gridscore.imgproc import (
     bwlabel8,
     find_colmajor,
     imregionalmax,
@@ -204,7 +204,7 @@ def test_meyer_watershed_and_imgproc_do_not_need_skimage():
     import subprocess, sys
     code = (
         "import sys; sys.modules['skimage']=None; import numpy as np; "
-        "from fieldshuffle import master, synth, fields, gridness; from fieldshuffle.imgproc import watershed_matlab; "
+        "from gridscore import master, synth, fields, gridness; from gridscore.imgproc import watershed_matlab; "
         "print(watershed_matlab(-np.random.rand(10,10)).max())"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
@@ -228,7 +228,7 @@ def _watershed_meyer_literal(a, conn=8):
 
     from scipy import ndimage as ndi
 
-    from fieldshuffle.imgproc import _NB4, _NB8, bwlabel8, find_colmajor, imregionalmin
+    from gridscore.imgproc import _NB4, _NB8, bwlabel8, find_colmajor, imregionalmin
 
     ny, nx = a.shape
     minima = imregionalmin(a, conn)
@@ -259,7 +259,7 @@ def _watershed_meyer_literal(a, conn=8):
 
 
 def test_watershed_matlab_equals_literal_flooding_with_ties():
-    from fieldshuffle.imgproc import watershed_matlab
+    from gridscore.imgproc import watershed_matlab
 
     rng = np.random.default_rng(11)
     for t in range(240):

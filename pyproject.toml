@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fieldshuffle"
-version = "0.1.0"
-description = "Python port of the Barry & Burgess (2017) field-shuffle grid-cell analysis (MATLAB, Barry-lab/Universal_Matlab)"
+name = "gridscore"
+version = "0.2.0"
+description = "Grid-cell scores: spatial autocorrelogram, gridness (all lab variants) and the Barry & Burgess (2017) field and time-shift shuffles; MATLAB-validated"
 requires-python = ">=3.12"
 dependencies = ["numpy", "scipy"]
 

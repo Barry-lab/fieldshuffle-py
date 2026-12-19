@@ -1,14 +1,23 @@
-"""Python port of the MATLAB field-shuffle grid-cell analysis (Barry & Burgess 2017).
+"""Compatibility alias for :mod:`gridscore`.
 
-Conventions used throughout the package
----------------------------------------
-* Arrays are 0-based.  Wherever MATLAB's iteration order influences a result the
-  MATLAB order is reproduced: ``find`` is column-major (Fortran) order, ``min``/``max``
-  return the first index in column-major order, sorts are stable.
-* Linear indices that mirror MATLAB index outputs (field peak index, ``shufInds``)
-  are **0-based column-major** (``order='F'``) indices.
-* Position-sample indices (``spk_pos``) are **1-based**, exactly as in MATLAB.
+This package was published as ``fieldshuffle`` (repository ``fieldshuffle-py``) and is now
+called ``gridscore``. ``import fieldshuffle`` and ``from fieldshuffle.<module> import ...``
+keep working and return the very same objects as ``gridscore`` (no copies, identical outputs).
+New code should ``import gridscore``.
 """
-from __future__ import annotations
+import importlib as _importlib
+import sys as _sys
 
-__version__ = "0.1.0"
+import gridscore as _gridscore
+from gridscore import *  # noqa: F401,F403
+
+_SUBMODULES = (
+    "_util", "binning", "campaign", "fast", "fields", "gridness", "imgproc", "master",
+    "parallel", "sac", "shuffle", "smoothing", "synth", "synth_analysis",
+)
+for _name in _SUBMODULES:
+    _mod = _importlib.import_module("gridscore." + _name)
+    _sys.modules[__name__ + "." + _name] = _mod
+    globals()[_name] = _mod
+
+__version__ = _gridscore.__version__

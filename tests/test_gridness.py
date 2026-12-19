@@ -1,14 +1,14 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.gridness import (
+from gridscore.gridness import (
     brandon_gridness,
     brandon_reg_ecc,
     fast_gridness,
     gridness4,
     regularise_eliptic_grid,
 )
-from fieldshuffle.sac import xpearson
+from gridscore.sac import xpearson
 
 
 def hex_map(n=50, lam=10.0, phase=(0.0, 0.0), stretch=1.0, rot=0.0):

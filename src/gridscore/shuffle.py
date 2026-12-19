@@ -131,7 +131,7 @@ def shuf_fields_reference(shape, fields, static_bin, draws, fix_reflection=False
     Parameters
     ----------
     shape : (ny, nx)
-    fields : list of :class:`fieldshuffle.fields.Field` (MATLAB ``fldBinLoc``)
+    fields : list of :class:`gridscore.fields.Field` (MATLAB ``fldBinLoc``)
     static_bin : 0-based column-major indices of bins that must not move (``find(binXY==0)``)
     draws : :class:`ShuffleDraws`
     fix_reflection : keep False for MATLAB behaviour.  The within-field polar coordinates
@@ -425,7 +425,7 @@ class ShufflePlan:
 
 
 def shuf_fields(seg, rng=None, draws=None, fix_reflection=False):
-    """One field shuffle of a :class:`fieldshuffle.fields.FieldSegmentation`.
+    """One field shuffle of a :class:`gridscore.fields.FieldSegmentation`.
 
     Pass either a ``numpy.random.Generator`` (``rng``) or explicit ``draws``.  Returns the
     flat ``shuf_inds`` (see module docstring).  Bit-identical to the reference for the same

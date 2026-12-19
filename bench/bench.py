@@ -17,23 +17,23 @@ import numpy as np  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from fieldshuffle import master as M  # noqa: E402
-from fieldshuffle._util import to_f  # noqa: E402
-from fieldshuffle.binning import bin_dwell, bin_position, bin_spikes  # noqa: E402
-from fieldshuffle.fast import (  # noqa: E402
+from gridscore import master as M  # noqa: E402
+from gridscore._util import to_f  # noqa: E402
+from gridscore.binning import bin_dwell, bin_position, bin_spikes  # noqa: E402
+from gridscore.fast import (  # noqa: E402
     brandon_gridness_batch,
     fast_gridness_batch,
     make_smooth_ratemap_batch,
     make_smooth_ratemap_direct,
     xpearson_auto_batch,
 )
-from fieldshuffle.fields import segment_fields  # noqa: E402
-from fieldshuffle.gridness import brandon_gridness, fast_gridness  # noqa: E402
-from fieldshuffle.master import master_analysis  # noqa: E402
-from fieldshuffle.sac import xpearson  # noqa: E402
-from fieldshuffle.shuffle import ShufflePlan, apply_shuffle, draw_shuffle, shuf_fields  # noqa: E402
-from fieldshuffle.smoothing import make_smooth_ratemap  # noqa: E402
-from fieldshuffle.synth import (  # noqa: E402
+from gridscore.fields import segment_fields  # noqa: E402
+from gridscore.gridness import brandon_gridness, fast_gridness  # noqa: E402
+from gridscore.master import master_analysis  # noqa: E402
+from gridscore.sac import xpearson  # noqa: E402
+from gridscore.shuffle import ShufflePlan, apply_shuffle, draw_shuffle, shuf_fields  # noqa: E402
+from gridscore.smoothing import make_smooth_ratemap  # noqa: E402
+from gridscore.synth import (  # noqa: E402
     BIN_SIZE_CM, PK_RATE, SG2GSC, T_STP, WINDOW_CM, gen_spike_train, load_pos_chunks, make_path, n_fields, run_synthetic,
 )
 

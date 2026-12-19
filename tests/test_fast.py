@@ -3,26 +3,26 @@ import numpy as np
 import pytest
 from scipy.ndimage import gaussian_filter
 
-from fieldshuffle.fast import (
+from gridscore.fast import (
     brandon_gridness_batch,
     fast_gridness_batch,
     gridness4_batch,
     make_smooth_ratemap_batch,
     xpearson_auto_batch,
 )
-from fieldshuffle.fields import bin_memb_loc, segment_fields
-from fieldshuffle.gridness import brandon_gridness, fast_gridness, gridness4
-from fieldshuffle.imgproc import imrotate_bilinear, rotation_operator
-from fieldshuffle.parallel import run_cells
-from fieldshuffle.sac import xpearson
-from fieldshuffle.shuffle import (
+from gridscore.fields import bin_memb_loc, segment_fields
+from gridscore.gridness import brandon_gridness, fast_gridness, gridness4
+from gridscore.imgproc import imrotate_bilinear, rotation_operator
+from gridscore.parallel import run_cells
+from gridscore.sac import xpearson
+from gridscore.shuffle import (
     FieldShuffleError,
     ShufflePlan,
     draw_shuffle,
     shuf_fields_batch,
     shuf_fields_reference,
 )
-from fieldshuffle.smoothing import make_smooth_ratemap
+from gridscore.smoothing import make_smooth_ratemap
 from test_gridness import hex_map, square_map
 from test_shuffle import random_case
 
@@ -320,12 +320,12 @@ def test_near_constant_sacs_fast_equals_faithful(legacy):
         f, b = _both(sac, legacy)
         assert np.allclose(f, b, atol=1e-8, equal_nan=True), (amp, f, b)
     # near-constant after Brandon-style regularisation of a silent map (critic probe p7)
-    from fieldshuffle.gridness import brandon_reg_ecc
+    from gridscore.gridness import brandon_reg_ecc
 
     rm = np.zeros((50, 50))
     rm[:, :3] = np.nan
     r1, r2 = brandon_reg_ecc(xpearson(rm))
-    from fieldshuffle.gridness import fast_gridness
+    from gridscore.gridness import fast_gridness
 
     for r in (r1, r2):
         a = fast_gridness(r, legacy)
@@ -335,7 +335,7 @@ def test_near_constant_sacs_fast_equals_faithful(legacy):
 
 @pytest.mark.parametrize("legacy", [False, True])
 def test_sparse_maps_few_spikes_fast_equals_faithful(legacy):
-    from fieldshuffle.binning import bin_dwell, bin_spikes
+    from gridscore.binning import bin_dwell, bin_spikes
 
     rng = np.random.default_rng(5)
     path = np.clip(np.cumsum(rng.normal(0, 1.2, (30000, 2)), axis=0) % 100, 0, 100)
@@ -350,7 +350,7 @@ def test_sparse_maps_few_spikes_fast_equals_faithful(legacy):
 @pytest.mark.parametrize("legacy", [False, True])
 def test_fast_master_equals_faithful_current_and_legacy_peaks(legacy):
     from test_master_fast import WIN, cell
-    from fieldshuffle.master import master_analysis
+    from gridscore.master import master_analysis
 
     path, spk = cell(12, 5.0, 21)
     a = master_analysis(path, spk, 2.0, 8, WIN, rng=4, backend="faithful", seeding="per_shuffle", legacy_peaks=legacy)

@@ -1,6 +1,6 @@
 import numpy as np
 
-from fieldshuffle.binning import bin_dwell, bin_position, bin_spikes, histnd
+from gridscore.binning import bin_dwell, bin_position, bin_spikes, histnd
 
 
 def test_histnd_1d_edges():

@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from fieldshuffle import synth
-from fieldshuffle.master import _prepare
-from fieldshuffle.fields import segment_fields
+from gridscore import synth
+from gridscore.master import _prepare
+from gridscore.fields import segment_fields
 
 chunks = synth.load_pos_chunks(str(ROOT / "refdata" / "posChunks.mat"))
 rng = np.random.default_rng(4242)

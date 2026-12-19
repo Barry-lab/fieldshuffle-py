@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from fieldshuffle.campaign import FieldShuffler
-from fieldshuffle.shuffle import FieldShuffleError
+from gridscore.campaign import FieldShuffler
+from gridscore.shuffle import FieldShuffleError
 from test_shuffle import random_case
 
 
@@ -48,8 +48,8 @@ def test_c_and_f_orders_consistent():
 
 
 def test_matches_shuf_fields_batch_for_same_seed():
-    from fieldshuffle.fields import segment_fields
-    from fieldshuffle.shuffle import apply_shuffle, shuf_fields_batch
+    from gridscore.fields import segment_fields
+    from gridscore.shuffle import apply_shuffle, shuf_fields_batch
 
     occ, num = blob_case(5)
     seg = segment_fields(occ, num, 3.0)
@@ -108,7 +108,7 @@ def test_negative_rates_give_valid_nonidentity_shuffles(off):
 
 
 def test_shift_negative_is_off_by_default_in_segment_fields():
-    from fieldshuffle.fields import segment_fields
+    from gridscore.fields import segment_fields
 
     occ, num = tanh_case(-0.5)
     plain = segment_fields(occ, num, 3.0)

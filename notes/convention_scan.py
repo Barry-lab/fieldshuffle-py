@@ -10,9 +10,9 @@ import sys
 import numpy as np
 import scipy.io as sio
 
-import fieldshuffle.imgproc as ip
-from fieldshuffle.gridness import gridness4
-from fieldshuffle.sac import xpearson
+import gridscore.imgproc as ip
+from gridscore.gridness import gridness4
+from gridscore.sac import xpearson
 
 m = sio.loadmat("refdata/firstCellFig1.mat", squeeze_me=True, struct_as_record=False)
 ar = m["allRm"]
