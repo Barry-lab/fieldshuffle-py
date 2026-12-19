@@ -10,6 +10,9 @@
 - `gridscore.autocorrelogram` (MATLAB `xPearson`, direct or FFT).
 - `gridscore.multigridness`: multiGridness.m, moved from the lab's general library
   (`barrylab.analysis.grid.gridness`), outputs unchanged.
+- `gridscore.gridness(..., method="square")` and `gridscore.multigridness.square_gridness`: 4-fold
+  (square-grid) gridness of `sacProps90deg.m`, moved from the lab's general library
+  (`square_grid_props`), outputs unchanged.
 - `gridscore.maxradii`: max-over-radii gridness, fast batched numpy/scipy implementation,
   identical to the implementation it replaces.
 - `gridscore.timeshift`: time-shift shuffles for activity matrices recorded in several streams

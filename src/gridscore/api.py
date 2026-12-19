@@ -20,6 +20,9 @@ method                      definition (implementation)
                             continuous radius; :mod:`gridscore.multigridness`).
 ``"multigridness_expanding"``  multiGridness.m expanding gridness (inner radius = half the mean
                             peak distance).  Not interchangeable with ``"expanding"``.
+``"square"``                4-fold (square-grid) gridness of sacProps90deg.m: corr(90) minus
+                            max(corr(45), corr(135)) over the four closest peaks' fields
+                            (:func:`gridscore.multigridness.square_gridness`).
 ``"max_over_radii"``        max over outer radii R (step ``step``) of the annulus [r0, R]
                             gridness (:mod:`gridscore.maxradii`); close to ``"expanding"``.
 ==========================  ======================================================================
@@ -41,6 +44,7 @@ METHODS = (
     "brandon_expanding",
     "multigridness",
     "multigridness_expanding",
+    "square",
     "max_over_radii",
 )
 _FS = {"standard": 0, "brandon": 1, "expanding": 2, "brandon_expanding": 3}  # gridness4 order
@@ -79,7 +83,7 @@ def gridness(x, method="standard", *, input="sac", backend="auto", legacy_peaks=
         One of :data:`METHODS` (see the module docstring); default ``"standard"``.
     input : ``"sac"`` (default) or ``"ratemap"``
         What ``x`` is.  For ``"ratemap"`` the SAC is computed first: with
-        :func:`autocorrelogram` for the fs_fastGridness and multiGridness methods, and with
+        :func:`autocorrelogram` for the fs_fastGridness, multiGridness and square methods, and with
         the max-over-radii module's own FFT autocorrelogram (lags with < 20 overlapping bins
         set to 0) for ``"max_over_radii"``.
     backend : ``"auto"``, ``"faithful"`` or ``"fast"``
@@ -124,6 +128,13 @@ def gridness(x, method="standard", *, input="sac", backend="auto", legacy_peaks=
         k = 0 if method == "multigridness" else 1
         sacs = [autocorrelogram(m) for m in stack] if input == "ratemap" else stack
         g = np.array([multigridness(s)[k] for s in sacs], dtype=float)
+        return float(g[0]) if single else g
+
+    if method == "square":
+        from .multigridness import square_gridness
+
+        sacs = [autocorrelogram(m) for m in stack] if input == "ratemap" else stack
+        g = np.array([square_gridness(s) for s in sacs], dtype=float)
         return float(g[0]) if single else g
 
     # fs_fastGridness family

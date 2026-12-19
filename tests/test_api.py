@@ -116,7 +116,7 @@ def test_bad_arguments():
     with pytest.raises(ValueError):
         gridness(np.zeros(5))
     assert set(gridscore.METHODS) == {"standard", "expanding", "brandon", "brandon_expanding", "multigridness",
-                                      "multigridness_expanding", "max_over_radii"}
+                                      "multigridness_expanding", "square", "max_over_radii"}
 
 
 def test_autocorrelogram(golden):

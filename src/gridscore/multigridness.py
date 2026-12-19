@@ -35,6 +35,7 @@ from scipy.ndimage import center_of_mass, label, maximum_filter, rotate
 
 _EIGHT = np.ones((3, 3))  # 8-connectivity structuring element
 _ROT_ANGLES = (60, 120, 30, 90, 150)
+_ROT_ANGLES_90 = (90, 45, 135)  # square / 4-fold grid (sacProps90deg.m)
 
 
 def sac_peaks(sac, n_closest=7):
@@ -170,6 +171,52 @@ def multigridness(sac):
             best = max(best, g)
     expanding = best if np.isfinite(best) else float("nan")
     return float(standard), float(expanding)
+
+
+def _rotational_gridness_90(sac_filled, mask):
+    """4-fold gridness over a mask: corr(90) - max(corr(45), corr(135)) of rotated SACs."""
+    sel_a = sac_filled[mask]
+    corrs = []
+    for angle in _ROT_ANGLES_90:
+        rot = rotate(sac_filled, angle, reshape=False, order=1, mode="constant", cval=0.0)
+        sel_b = rot[mask]
+        valid = np.isfinite(sel_a) & np.isfinite(sel_b)
+        if valid.sum() < 2:
+            corrs.append(np.nan)
+        else:
+            corrs.append(np.corrcoef(sel_a[valid], sel_b[valid])[0, 1])
+    # np.fmax ignores a NaN in the 45/135 pair, like MATLAB max().
+    return corrs[0] - np.fmax(corrs[1], corrs[2])
+
+
+def square_gridness(sac):
+    """Square (4-fold) gridness of a SAC; the gridness of ``sacProps90deg.m``.
+
+    For grids with 4-fold rather than 6-fold symmetry: the four peaks closest to the centre
+    (same peak convention as :func:`multigridness`, ``sac_peaks(sac, n_closest=5)``) define
+    the fields, and the score is corr(90 deg) - max(corr(45 deg), corr(135 deg)) of the SAC
+    with rotated copies of itself over a disc reaching the outer edge of those fields,
+    centre field excluded.  NaN if no peak or only the central peak is found.  Moved here
+    from the lab's general library (``square_grid_props``); outputs unchanged.
+    """
+    peaks = sac_peaks(sac, n_closest=5)
+    if peaks is None or len(peaks["label_ids"]) < 2:
+        return float("nan")
+    filled = peaks["filled"]
+    field = peak_fields(filled, peaks)
+    cy, cx = peaks["central"]
+    yy, xx = np.mgrid[1 : filled.shape[0] + 1, 1 : filled.shape[1] + 1]
+    centre_radi = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    max_allow = int(np.min(np.floor(np.array(filled.shape) / 2.0)))
+    central_id = peaks["label_ids"][0]
+    outer = 0.0
+    for pid in peaks["label_ids"]:
+        m = field == pid
+        if m.any():
+            outer = max(outer, centre_radi[m].max())
+    outer = min(outer, max_allow)
+    mask = (centre_radi <= outer) & (field != central_id)
+    return float(_rotational_gridness_90(filled, mask))
 
 
 _sac_peaks = sac_peaks

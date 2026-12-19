@@ -36,6 +36,7 @@ the stored MATLAB Brandon-corrected values needs scipy >= 1.16 (see "Validation"
 | `"expanding"` | `fs_fastGridness.m` expanding gridness (Langston et al. 2011): max over growing annuli starting at the first minimum of the radial profile. |
 | `"brandon"`, `"brandon_expanding"` | the two above after Brandon et al.'s (2011) ellipse correction (`brandonRegEcc.m`). |
 | `"multigridness"`, `"multigridness_expanding"` | `multiGridness.m` (Killian-style peaks, continuous radius; expanding inner radius = half the mean peak distance). Moved here from the lab's general library. |
+| `"square"` | 4-fold (square-grid) gridness of `sacProps90deg.m`: corr(90) minus max(corr(45), corr(135)) over the fields of the four closest peaks. Moved here from the lab's general library. |
 | `"max_over_radii"` | max over outer radii R (every `step`=2 bins) of the annulus [r0, R] gridness; fast batched numpy (~0.4 ms per 50x50 map). Close to `"expanding"`. |
 
 Standard and expanding-type scores differ systematically: expanding-type scores are higher, also
