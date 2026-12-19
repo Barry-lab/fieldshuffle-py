@@ -15,3 +15,34 @@ Conventions used throughout the package
 from __future__ import annotations
 
 __version__ = "0.2.0"
+
+import sys as _sys
+
+from . import fs_gridness as _fs_gridness
+
+# The fs_fastGridness port lived in ``gridscore/gridness.py`` (``fieldshuffle.gridness``); the name
+# ``gridscore.gridness`` is now the one-stop function below.  ``from gridscore.gridness import
+# fast_gridness`` keeps working through this module alias; the module itself is gridscore.fs_gridness.
+_sys.modules[__name__ + ".gridness"] = _fs_gridness
+
+from .api import METHODS, autocorrelogram, gridness  # noqa: E402
+from .campaign import FieldShuffler  # noqa: E402
+from .master import identify_grid_cell, master_analysis, time_shuffle_spk_pos  # noqa: E402
+from .maxradii import autocorrelogram_fft, max_over_radii  # noqa: E402
+from .timeshift import ShiftShuffler, shift_index, shift_shuffle, time_shift_spikes  # noqa: E402
+
+__all__ = [
+    "METHODS",
+    "gridness",
+    "autocorrelogram",
+    "autocorrelogram_fft",
+    "max_over_radii",
+    "FieldShuffler",
+    "master_analysis",
+    "identify_grid_cell",
+    "time_shift_spikes",
+    "time_shuffle_spk_pos",
+    "shift_index",
+    "shift_shuffle",
+    "ShiftShuffler",
+]

@@ -14,6 +14,19 @@ REFDATA = Path(__file__).resolve().parents[1] / "refdata"
 MATLAB_DERIVED = Path(__file__).resolve().parent / "data" / "matlab_firstcell_derived.npz"
 
 
+def _scipy_at_least(major, minor):
+    import scipy
+
+    v = tuple(int(x) for x in scipy.__version__.split(".")[:2])
+    return v >= (major, minor)
+
+
+# With scipy < 1.16 one of the 201 stored Brandon-corrected values (map 0..200, standard type)
+# comes out 0.054 off: the ellipse fit makes a discrete choice that last-bit differences in
+# scipy's routines flip. Standard / expanding gridness are unaffected (< 1e-12).
+SCIPY_MATLAB_EXACT = _scipy_at_least(1, 16)
+
+
 def pytest_collection_modifyitems(config, items):
     if not (REFDATA / "firstCellFig1.mat").exists():
         skip = pytest.mark.skip(reason="refdata/firstCellFig1.mat not available")

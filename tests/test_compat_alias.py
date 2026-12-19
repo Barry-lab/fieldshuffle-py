@@ -15,6 +15,6 @@ def test_fieldshuffle_alias_same_objects():
     from fieldshuffle.sac import xpearson
 
     assert FieldShuffler is gridscore.campaign.FieldShuffler
-    assert gridness4 is gridscore.gridness.gridness4 and fast_gridness is gridscore.gridness.fast_gridness
+    assert gridness4 is gridscore.fs_gridness.gridness4 and fast_gridness is gridscore.fs_gridness.fast_gridness
     assert xpearson is gridscore.sac.xpearson
     assert fieldshuffle.__version__ == gridscore.__version__

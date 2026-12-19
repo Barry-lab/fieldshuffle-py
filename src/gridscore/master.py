@@ -9,7 +9,7 @@ from ._util import prctile, to_f
 from .binning import bin_dwell, bin_position, bin_spikes
 from .parallel import as_seed_sequence, pool_map
 from .fields import segment_fields
-from .gridness import gridness4
+from .fs_gridness import gridness4
 from .sac import xpearson
 from .shuffle import apply_shuffle, draw_shuffle, shuf_fields
 from .smoothing import make_smooth_ratemap

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "gridscore"
 version = "0.2.0"
 description = "Grid-cell scores: spatial autocorrelogram, gridness (all lab variants) and the Barry & Burgess (2017) field and time-shift shuffles; MATLAB-validated"
-requires-python = ">=3.12"
+requires-python = ">=3.9"
 dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]

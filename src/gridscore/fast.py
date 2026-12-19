@@ -16,7 +16,7 @@ from scipy import ndimage as ndi
 from scipy.fft import irfft2, next_fast_len, rfft2
 
 from ._util import matlab_round
-from .gridness import _is_constant_sac, ROT_AMOUNTS, EXP_G_MAX, EXP_G_MIN, EXP_G_STEP, brandon_reg_ecc
+from .fs_gridness import _is_constant_sac, ROT_AMOUNTS, EXP_G_MAX, EXP_G_MIN, EXP_G_STEP, brandon_reg_ecc
 from .imgproc import find_colmajor, imregionalmax, imregionalmin, rotation_operator
 from .smoothing import fspecial_gaussian
 
@@ -413,7 +413,7 @@ def fast_gridness_batch(sacs, legacy_peaks=False):
 
 
 def _corr_vec(a, b):
-    from .gridness import _corr
+    from .fs_gridness import _corr
 
     return _corr(a, b)
 
