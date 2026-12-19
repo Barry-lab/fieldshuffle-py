@@ -219,3 +219,58 @@ def test_regionalmax_skimage_backend_runs_and_agrees():
     st = rng.integers(0, 4, size=(3, 9, 11)).astype(float)
     assert np.array_equal(imregionalmax(st, backend="skimage"), imregionalmax(st))
     assert np.array_equal(imregionalmin(a, backend="skimage"), imregionalmin(a))
+
+
+def _watershed_meyer_literal(a, conn=8):
+    """Straightforward array-indexed Meyer flooding (the documented algorithm of
+    ``watershed_matlab``): used as an oracle for the list-based implementation."""
+    import heapq
+
+    from scipy import ndimage as ndi
+
+    from fieldshuffle.imgproc import _NB4, _NB8, bwlabel8, find_colmajor, imregionalmin
+
+    ny, nx = a.shape
+    minima = imregionalmin(a, conn)
+    lab = (bwlabel8(minima) if conn == 8 else ndi.label(minima)[0]).astype(np.int64)
+    nbs = _NB8 if conn == 8 else _NB4
+    queued = np.zeros((ny, nx), dtype=bool)
+    heap, counter = [], 0
+
+    def push(i, j):
+        nonlocal counter
+        for di, dj in nbs:
+            ii, jj = i + di, j + dj
+            if 0 <= ii < ny and 0 <= jj < nx and lab[ii, jj] == 0 and not queued[ii, jj]:
+                queued[ii, jj] = True
+                heapq.heappush(heap, (a[ii, jj], counter, ii, jj))
+                counter += 1
+
+    for i, j in zip(*[x.tolist() for x in find_colmajor(lab > 0)]):
+        push(i, j)
+    while heap:
+        _, _, i, j = heapq.heappop(heap)
+        labs = {int(lab[i + di, j + dj]) for di, dj in nbs
+                if 0 <= i + di < ny and 0 <= j + dj < nx and lab[i + di, j + dj] > 0}
+        if len(labs) == 1:
+            lab[i, j] = labs.pop()
+            push(i, j)
+    return lab
+
+
+def test_watershed_matlab_equals_literal_flooding_with_ties():
+    from fieldshuffle.imgproc import watershed_matlab
+
+    rng = np.random.default_rng(11)
+    for t in range(240):
+        ny, nx = rng.integers(1, 25, 2)
+        if t % 3 == 0:
+            a = rng.integers(0, 4, (ny, nx)).astype(float)  # many plateaus / ties
+        elif t % 3 == 1:
+            a = rng.random((ny, nx))
+        else:
+            a = np.round(rng.random((ny, nx)) * 5) / 5
+        if t % 7 == 0:
+            a[rng.random((ny, nx)) < 0.1] = np.nan
+        for conn in (8, 4):
+            assert np.array_equal(watershed_matlab(a, conn), _watershed_meyer_literal(a, conn))

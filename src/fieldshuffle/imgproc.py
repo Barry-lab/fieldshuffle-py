@@ -289,34 +289,52 @@ def watershed_matlab(a, conn=8, method="meyer"):
         raise ValueError(method)
     nbs = _NB8 if conn == 8 else _NB4
     lab = lab.astype(np.int64)
-    queued = np.zeros((ny, nx), dtype=bool)
+    # flat python lists (row-major bin index p = i*nx + j) instead of numpy scalar indexing;
+    # same visiting order (neighbours in `nbs` order, heap key (value, insertion counter)),
+    # so the result is identical to the array-indexed version.
+    ii, jj = np.mgrid[0:ny, 0:nx]
+    nb_idx = np.full((ny * nx, len(nbs)), -1, dtype=np.int64)
+    for q, (di, dj) in enumerate(nbs):
+        i2, j2 = ii + di, jj + dj
+        ok = (i2 >= 0) & (i2 < ny) & (j2 >= 0) & (j2 < nx)
+        nb_idx[:, q] = np.where(ok, i2 * nx + j2, -1).ravel()
+    nb = [[x for x in row if x >= 0] for row in nb_idx.tolist()]
+    lab_l = lab.ravel().tolist()
+    a_l = a.ravel().tolist()
+    queued = [False] * (ny * nx)
     heap: list = []
     counter = 0
-
-    def push_neighbours(i, j):
-        nonlocal counter
-        for di, dj in nbs:
-            ii, jj = i + di, j + dj
-            if 0 <= ii < ny and 0 <= jj < nx and lab[ii, jj] == 0 and not queued[ii, jj]:
-                queued[ii, jj] = True
-                heapq.heappush(heap, (a[ii, jj], counter, ii, jj))
-                counter += 1
+    push = heapq.heappush
+    pop = heapq.heappop
 
     ri, ci = find_colmajor(lab > 0)
-    for i, j in zip(ri.tolist(), ci.tolist()):
-        push_neighbours(i, j)
+    for p in (ri * nx + ci).tolist():
+        for q in nb[p]:
+            if lab_l[q] == 0 and not queued[q]:
+                queued[q] = True
+                push(heap, (a_l[q], counter, q))
+                counter += 1
     while heap:
-        _, _, i, j = heapq.heappop(heap)
-        labs = set()
-        for di, dj in nbs:
-            ii, jj = i + di, j + dj
-            if 0 <= ii < ny and 0 <= jj < nx and lab[ii, jj] > 0:
-                labs.add(int(lab[ii, jj]))
-        if len(labs) == 1:
-            lab[i, j] = labs.pop()
-            push_neighbours(i, j)
+        p = pop(heap)[2]
+        first = 0
+        single = True
+        for q in nb[p]:
+            lq = lab_l[q]
+            if lq > 0:
+                if first == 0:
+                    first = lq
+                elif lq != first:
+                    single = False
+                    break
+        if first and single:
+            lab_l[p] = first
+            for q in nb[p]:
+                if lab_l[q] == 0 and not queued[q]:
+                    queued[q] = True
+                    push(heap, (a_l[q], counter, q))
+                    counter += 1
         # else: ridge pixel (stays 0), not propagated
-    return lab
+    return np.array(lab_l, dtype=np.int64).reshape(ny, nx)
 
 
 # ---------------------------------------------------------------------------
