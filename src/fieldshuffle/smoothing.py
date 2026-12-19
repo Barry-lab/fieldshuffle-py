@@ -47,6 +47,36 @@ def imfilter_same_conv(a, h):
     return full[sy : sy + a.shape[0], sx : sx + a.shape[1]]
 
 
+_OCC_CACHE = {}  # single entry: (key) -> (kern, vis, denom, smth_pos); see make_smooth_ratemap
+
+
+def _occupancy_part(bin_pos_f, kern_type, kern_size):
+    """Everything in :func:`make_smooth_ratemap` that depends on the occupancy map only
+    (kernel, visited mask, smoothed visited mask, smoothed dwell / denominator).  Cached for
+    the last occupancy map used: many cells are smoothed over the same occupancy, and these
+    two of the three 2-D convolutions are identical for all of them (same arrays, so the
+    results are bit-identical to recomputing)."""
+    key = (bin_pos_f.shape, kern_type, float(kern_size), bin_pos_f.tobytes())
+    hit = _OCC_CACHE.get("last")
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    if kern_type == "boxcar":
+        kern = np.ones((int(kern_size), int(kern_size)))
+    elif kern_type == "gaus":
+        kern = fspecial_gaussian(bin_pos_f.shape, kern_size)
+    else:
+        raise ValueError(f"unknown kern_type {kern_type!r}")
+    vis = bin_pos_f != 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        denom = imfilter_same_conv(vis.astype(float), kern)
+        smth_pos = imfilter_same_conv(bin_pos_f, kern) / denom
+    val = (kern, vis, denom, smth_pos)
+    for v in val:
+        v.flags.writeable = False
+    _OCC_CACHE["last"] = (key, val)
+    return val
+
+
 def make_smooth_ratemap(bin_pos, bin_spk, kern_size, kern_type="boxcar", smth_type="norm"):
     """Port of ``make_smooth_ratemap.m`` (2-D, numeric dwell/spike maps).
 
@@ -62,18 +92,10 @@ def make_smooth_ratemap(bin_pos, bin_spk, kern_size, kern_type="boxcar", smth_ty
     rate = bin_pos_arr.dtype == bool
     bin_pos_f = bin_pos_arr.astype(float)
     bin_spk_f = np.array(bin_spk, dtype=float)
-    if kern_type == "boxcar":
-        kern = np.ones((int(kern_size), int(kern_size)))
-    elif kern_type == "gaus":
-        kern = fspecial_gaussian(bin_pos_f.shape, kern_size)
-    else:
-        raise ValueError(f"unknown kern_type {kern_type!r}")
-    vis = bin_pos_f != 0
+    kern, vis, denom, smth_pos = _occupancy_part(bin_pos_f, kern_type, kern_size)
     if rate:
         bin_spk_f[~vis] = 0.0
     with np.errstate(divide="ignore", invalid="ignore"):
-        denom = imfilter_same_conv(vis.astype(float), kern)
-        smth_pos = imfilter_same_conv(bin_pos_f, kern) / denom
         smth_spk = imfilter_same_conv(bin_spk_f, kern) / denom
         rm = smth_spk if rate else smth_spk / smth_pos
     smth_spk = smth_spk.copy()

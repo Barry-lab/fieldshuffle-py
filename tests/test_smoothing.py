@@ -100,3 +100,32 @@ def test_make_smooth_ratemap_constant_rate_gaus_edges():
     rm, _, _ = make_smooth_ratemap(pos, spk, 1.5, "gaus")
     assert np.isnan(rm[4, 4])
     assert np.allclose(np.delete(rm.ravel(), 40), 3.0, atol=1e-12)  # edge-normalised
+
+
+def test_make_smooth_ratemap_occupancy_cache_is_transparent():
+    """the occupancy-dependent part is cached for the last occupancy map; results must equal a
+    fresh computation bit for bit, also after the occupancy (or kernel) changes in between."""
+    from fieldshuffle import smoothing
+
+    rng = np.random.default_rng(5)
+    occ_a = rng.integers(0, 6, (9, 11)).astype(float)
+    occ_b = rng.integers(0, 6, (9, 11)).astype(float)
+    spk = [rng.random((9, 11)) * 3 for _ in range(3)]
+    seq = [(occ_a, spk[0], 1.5, "gaus"), (occ_a, spk[1], 1.5, "gaus"), (occ_b, spk[2], 1.5, "gaus"),
+           (occ_a, spk[0], 1.5, "gaus"), (occ_a, spk[0], 2.0, "gaus"), (occ_a, spk[0], 3, "boxcar"),
+           (occ_a > 0, spk[1], 3, "boxcar"), (occ_a, spk[1], 3, "boxcar")]
+    for occ, s, k, kind in seq:
+        got = smoothing.make_smooth_ratemap(occ, s, k, kind)
+        smoothing._OCC_CACHE.clear()
+        want = smoothing.make_smooth_ratemap(occ, s, k, kind)
+        for g, w in zip(got, want):
+            assert np.array_equal(g, w, equal_nan=True)
+    # returned arrays are copies: mutating them must not corrupt the cache
+    smoothing._OCC_CACHE.clear()
+    ref = smoothing.make_smooth_ratemap(occ_a, spk[0], 1.5, "gaus")
+    ref = [x.copy() for x in ref]
+    for x in smoothing.make_smooth_ratemap(occ_a, spk[0], 1.5, "gaus"):
+        x[:] = -1.0
+    again = smoothing.make_smooth_ratemap(occ_a, spk[0], 1.5, "gaus")
+    for g, w in zip(again, ref):
+        assert np.array_equal(g, w, equal_nan=True)
