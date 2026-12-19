@@ -225,6 +225,39 @@ def test_shuffle_plan_bit_identical_to_reference_300_cases():
     assert n_ok >= 300
 
 
+def test_shuffle_plan_lazy_extension_bit_identical(monkeypatch):
+    """force the lazy placement order to start with the first shell only, so that nearly every
+    field extends its order many times; must stay bit-identical to the reference (incl. errors)"""
+    monkeypatch.setattr(ShufflePlan, "PREFIX", (0, 1))
+    rng = np.random.default_rng(78)
+    n_ok = n_err = 0
+    for case in range(120):
+        if case % 2 == 0:
+            pos, spk = random_case(rng)
+            seg = segment_fields(pos, spk, 3.0)
+            shape, fields, static = seg.shape, seg.fields, seg.static_bin
+        else:
+            ws, rm, st = random_label_case(rng)
+            shape, fields, static = ws.shape, bin_memb_loc(ws, rm), st
+        n_mov = shape[0] * shape[1] - len(static)
+        if len(fields) > n_mov or n_mov == 0:
+            continue
+        fix = case % 5 == 0
+        plan = ShufflePlan(shape, fields, static, fix)
+        for _ in range(3):
+            d = draw_shuffle(rng, len(fields), n_mov)
+            try:
+                ref = shuf_fields_reference(shape, fields, static, d, fix_reflection=fix)
+            except FieldShuffleError:
+                with pytest.raises(FieldShuffleError):
+                    plan.shuffle(d)
+                n_err += 1
+                continue
+            assert np.array_equal(ref, plan.shuffle(d))
+            n_ok += 1
+    assert n_ok >= 150
+
+
 def test_label_zero_field_covered():
     ws = np.array([[0, 0, 1, 1], [0, 0, 1, 1], [2, 2, 1, 1]])
     rm = np.random.default_rng(0).random((3, 4))

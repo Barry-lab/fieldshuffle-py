@@ -248,9 +248,20 @@ class ShufflePlan:
     * ``r`` ranks (``np.unique`` inverse) so that ordering by (r, theta) is one stable
       argsort of ``rank*8 + theta`` (theta in [0, 2pi) < 8; distinct bins at equal r differ
       in angle by >> 1e-12, so this equals the lexicographic sort);
-    * per-field static-filtered member arrays;
-    * round-robin via per-field pointers + one ``taken`` mask (python-list inner loop).
+    * per-field static-filtered member arrays and their ``r`` ranks (draw-independent, so
+      computed once here instead of in every shuffle);
+    * round-robin via per-field pointers + one ``taken`` mask (python-list inner loop);
+    * lazy placement order: a field only ever consumes the first few positions of its
+      (r, theta) order around its new centre, and that order is rank-major (``r`` rank * 8
+      dominates theta < 2pi < 8).  So the order is built shell by shell: the offsets are
+      pre-sorted by ``r`` rank, a prefix of COMPLETE shells is mapped to in-grid bins, keyed
+      with exactly the same expressions on the same table entries and argsorted; further
+      shells are appended only if the field's pointer runs past the end.  This is the exact
+      prefix of the full order, so the result is bit-identical (tested against the
+      reference) at a fraction of the sorting cost.
     """
+
+    PREFIX = (4, 64)  # initial placement-order prefix: shells covering PREFIX[0]*n_members+PREFIX[1] offsets
 
     def __init__(self, shape, fields, static_bin, fix_reflection=False):
         self.shape = (int(shape[0]), int(shape[1]))
@@ -275,7 +286,38 @@ class ShufflePlan:
         self.members = []
         for f in self.fields:
             keep = ~self.is_static[f.other]
-            self.members.append((f.other[keep], f.theta[keep], f.r[keep]))
+            r = f.r[keep]
+            rk = np.unique(r, return_inverse=True)[1].reshape(-1).astype(float) * 8.0 if r.size else r
+            self.members.append((f.other[keep], f.theta[keep], r, rk))
+        # offsets of the (2ny-1, 2nx-1) table sorted by r rank (stable), with shell ends
+        rr = self.rrank.ravel()
+        self._off = np.argsort(rr, kind="stable")
+        self._off_di = self._off // (2 * nx - 1) - (ny - 1)
+        self._off_dj = self._off % (2 * nx - 1) - (nx - 1)
+        rs = rr[self._off]
+        self._rr_s = rs
+        self._th_s = self.theta0.ravel()[self._off]
+        self._shell_end = np.append(np.flatnonzero(np.diff(rs)) + 1, rs.size)  # exclusive ends of each shell
+
+    def _ring_order(self, ci, cj, o2, m0, m1, taken):
+        """Bins (linear, column-major) at offsets ``_off[m0:m1]`` (complete shells) around the
+        centre (ci, cj), in the order of the full placement argsort, minus ``taken`` bins.
+        The key of a bin is the same expression on the same table entry as in the full sort
+        (the table index of bin b around centre c IS the offset index), so values are
+        bit-identical; keys never tie (same r rank and same angle = same offset), so the
+        argsort over this subset is exactly the restriction of the full argsort."""
+        ny, nx = self.shape
+        bi = ci + self._off_di[m0:m1]
+        bj = cj + self._off_dj[m0:m1]
+        ok = (bi >= 0) & (bi < ny) & (bj >= 0) & (bj < nx)
+        key = self._rr_s[m0:m1][ok] + np.mod(self._th_s[m0:m1][ok] + o2, TWO_PI)
+        lin = (bj[ok] * ny + bi[ok])[np.argsort(key, kind="stable")]
+        return lin[~taken[lin]].tolist()
+
+    def _shell_cut(self, m):
+        """smallest complete-shell boundary >= m (number of sorted offsets)"""
+        j = np.searchsorted(self._shell_end, m, "left")
+        return int(self._shell_end[min(j, self._shell_end.size - 1)])
 
     def shuffle(self, draws):
         nf = self.n_field
@@ -303,36 +345,47 @@ class ShufflePlan:
         taken = np.zeros(n_all, dtype=bool)
         taken[centres] = True
         taken[self.static_bin] = True
-        seqs, rows = [], []
-        ci, cj = centres % ny, centres // ny
+        seqs, rows, mcut = [], [], []
+        ci, cj = (centres % ny).tolist(), (centres // ny).tolist()
+        n_off = int(self._off.size)
         for k in range(nf):
-            other, th, r = pm[k]
+            other, th, r, rk = pm[k]
             if other.size:
                 theta = np.mod(th + o1[k], TWO_PI)
                 # same (r, theta) lexicographic order as the reference lexsort
-                rk = np.unique(r, return_inverse=True)[1].astype(float) * 8.0
                 seqs.append(other[np.argsort(rk + theta, kind="stable")].tolist())
             else:
                 seqs.append([])
-            gi = self.bi - ci[k] + (ny - 1)
-            gj = self.bj - cj[k] + (nx - 1)
-            theta = np.mod(self.theta0[gi, gj] + o2[k], TWO_PI)
-            order = np.argsort(self.rrank[gi, gj] + theta, kind="stable")
-            order = order[~taken[order]]
-            rows.append(order.tolist())
+            m = self._shell_cut(min(n_off, self.PREFIX[0] * len(seqs[-1]) + self.PREFIX[1]))
+            rows.append(self._ring_order(ci[k], cj[k], o2[k], 0, m, taken))
+            mcut.append(m)
         taken_l = bytearray(taken.tobytes())
+        taken_v = np.frombuffer(taken_l, dtype=bool)  # live view of taken_l for lazy extensions
         ptr = [0] * nf
         nper = [len(s) for s in seqs]
+        lens = [len(r) for r in rows]
         shuf_l = shuf.tolist()
+        # fields still placing bins in column `col` (ascending k, as in the reference loop)
+        active = [k for k in range(nf) if nper[k] > 0]
+        drops = sorted(set(nper))
+        di = 0
         for col in range(max(nper)):
-            for k in range(nf):
-                if col >= nper[k]:
-                    continue
+            while di < len(drops) and drops[di] <= col:
+                active = [k for k in active if nper[k] > col]
+                di += 1
+            for k in active:
                 row = rows[k]
                 p = ptr[k]
-                ln = len(row)
+                ln = lens[k]
                 while p < ln and taken_l[row[p]]:
                     p += 1
+                while p >= ln and mcut[k] < n_off:  # extend by the next complete shells
+                    m = self._shell_cut(min(n_off, 2 * mcut[k]))
+                    row.extend(self._ring_order(ci[k], cj[k], o2[k], mcut[k], m, taken_v))  # taken bins would be skipped anyway
+                    mcut[k] = m
+                    ln = lens[k] = len(row)
+                    while p < ln and taken_l[row[p]]:
+                        p += 1
                 if p >= ln:
                     raise FieldShuffleError("field ran out of free bins (MATLAB: dimension error)")
                 nxt = row[p]
