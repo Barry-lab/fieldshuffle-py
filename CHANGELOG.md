@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-19
 
 ### Added
 - `gridscore.gridness(x, method=...)`: one entry point for every gridness definition the lab
