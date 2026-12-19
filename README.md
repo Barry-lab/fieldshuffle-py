@@ -6,8 +6,8 @@ shuffle and the time-shift shuffle. Only `numpy` and `scipy` are required.
 
 This package started as `fieldshuffle-py`, the Python port of the MATLAB field-shuffle analysis
 of the paper below, and was renamed `gridscore` when the lab's other gridness implementations were
-merged into it. `import fieldshuffle` still works (it is an alias of `gridscore`), and the old
-GitHub URL redirects here.
+merged into it. The old GitHub URL (`Barry-lab/fieldshuffle-py`) redirects here, and
+`import fieldshuffle` still works (it is an alias of `gridscore`).
 
 ## The paper
 Barry C, Burgess N (2017). To be a grid cell: shuffling procedures for determining "gridness".
@@ -17,7 +17,7 @@ If you use the field shuffle, please cite the paper above and link to this repos
 
 ## Install
 
-    pip install "gridscore @ git+https://github.com/Barry-lab/fieldshuffle-py"
+    pip install "gridscore @ git+https://github.com/Barry-lab/gridscore"
 
 or, for development, `pip install -e .[test]` in a clone. Python >= 3.9. Exact reproduction of
 the stored MATLAB Brandon-corrected values needs scipy >= 1.16 (see "Validation").

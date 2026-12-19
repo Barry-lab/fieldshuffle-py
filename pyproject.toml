@@ -9,6 +9,11 @@ description = "Grid-cell scores: spatial autocorrelogram, gridness (all lab vari
 requires-python = ">=3.9"
 dependencies = ["numpy", "scipy"]
 
+[project.urls]
+Homepage = "https://github.com/Barry-lab/gridscore"
+Source = "https://github.com/Barry-lab/gridscore"
+Paper = "https://doi.org/10.1101/230250"
+
 [project.optional-dependencies]
 test = ["pytest", "pytest-xdist", "hypothesis", "scikit-image"]
 skimage = ["scikit-image"]  # optional: only for cross-checks (watershed method='skimage')
